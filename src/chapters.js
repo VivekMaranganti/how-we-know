@@ -20,7 +20,7 @@ export const CHAPTERS = [
     what: 'A star’s birth mass mostly decides whether it leaves a white dwarf, a neutron star or a black hole.',
     how: 'Supernovae caught in the act, pulsar timing, gravitational waves and computer models of stellar interiors.',
     unknown: 'Exactly which massive stars explode and which collapse quietly into black holes.' },
-  { id: 'jwst', name: 'Webb telescope', title: 'James Webb Space Telescope', load: () => import('./scenes/jwst.js').then((m) => m.buildJwst), camera: [3.4, 1.7, 4.8],
+  { id: 'jwst', name: 'Webb telescope', title: 'James Webb Space Telescope', load: () => import('./scenes/jwst.js').then((m) => m.buildJwst), camera: [2.6, 1.2, 3.5],
     what: 'A 6.5 m infrared telescope with a sunshield the size of a tennis court, launched in December 2021.',
     how: 'Infrared passes through dust, and light from very distant galaxies arrives stretched into infrared.',
     unknown: 'Why some very early galaxies look brighter and more developed than expected.' },
