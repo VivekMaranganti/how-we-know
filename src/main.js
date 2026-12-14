@@ -28,10 +28,12 @@ function makeUi() {
   const info = el('div');
   return {
     controlsBox, info,
-    button(text, onClick) {
+    // Buttons in the same group act like radio buttons.
+    button(text, onClick, group = 'main') {
       const b = el('button', { textContent: text, type: 'button' });
+      b.dataset.group = group;
       b.onclick = () => {
-        for (const o of controlsBox.querySelectorAll('button')) o.ariaPressed = String(o === b);
+        for (const o of controlsBox.querySelectorAll(`button[data-group="${group}"]`)) o.ariaPressed = String(o === b);
         onClick();
       };
       controlsBox.append(b);
@@ -51,7 +53,11 @@ function makeUi() {
   };
 }
 
-function open(chapter) {
+let token = 0;
+async function open(chapter) {
+  const mine = ++token;
+  const build = await chapter.load();
+  if (mine !== token) return;
   current?.dispose();
   labelLayer.replaceChildren();
   for (const b of nav.children) b.ariaPressed = String(b.textContent === chapter.name);
@@ -79,8 +85,9 @@ function open(chapter) {
     const node = el('div', { className: 'label', textContent: text });
     labelLayer.append(node);
     labels.push({ node, object });
+    return node;
   };
-  const { update, pick } = chapter.build({ scene, ui, label, camera });
+  const { update, pick } = build({ scene, ui, label, camera });
 
   current = {
     scene, labels, update, pick,
@@ -95,7 +102,7 @@ const ray = new THREE.Raycaster();
 let downAt = [0, 0];
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!current.pick || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (!current?.pick || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
   current.pick(ray);
@@ -117,6 +124,7 @@ renderer.setAnimationLoop((now) => {
   clock.update(now);
   const dt = Math.min(clock.getDelta(), 0.05);
   controls.update();
+  if (!current) return;
   current.update?.(dt, clock.getElapsed());
   renderer.render(current.scene, camera);
   for (const { node, object } of current.labels) {

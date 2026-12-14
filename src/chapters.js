@@ -1,33 +1,31 @@
-import { buildEarth } from './scenes/earth.js';
-import { buildWaves } from './scenes/waves.js';
-import { buildSun } from './scenes/sun.js';
-import { buildPlanets } from './scenes/planets.js';
-import { buildDying } from './scenes/dying.js';
-import { buildJwst } from './scenes/jwst.js';
 
 export const CHAPTERS = [
-  { id: 'earth', name: 'Earth', title: 'Inside the Earth', build: buildEarth, camera: [1.7, 1.1, 2.9],
+  { id: 'earth', name: 'Earth', title: 'Inside the Earth', load: () => import('./scenes/earth.js').then((m) => m.buildEarth), camera: [1.7, 1.1, 2.9],
     what: 'A thin crust, a rocky mantle, a liquid metal outer core and a solid metal inner core.',
     how: 'The deepest borehole goes about 12 km, under 0.2% of the way down. The rest comes from earthquake waves, plus gravity, meteorites and high-pressure experiments.',
     unknown: 'What the two giant slow regions at the bottom of the mantle are made of, and where they came from.' },
-  { id: 'waves', name: 'Seismic waves', title: 'X-raying a planet with earthquakes', build: buildWaves, camera: [0, 0, 3],
+  { id: 'waves', name: 'Seismic waves', title: 'X-raying a planet with earthquakes', load: () => import('./scenes/waves.js').then((m) => m.buildWaves), camera: [0, 0, 3],
     what: 'Every large quake sends waves through the whole planet, and stations worldwide time their arrival.',
     how: 'Arrival times show how fast the waves traveled at each depth. Sudden changes in speed mark boundaries.',
     unknown: 'Fine structure deep down. Quakes and stations are unevenly placed, so parts of the interior are barely sampled.' },
-  { id: 'sun', name: 'Sun', title: 'Inside the Sun', build: buildSun, camera: [1.7, 1.1, 2.9],
+  { id: 'sun', name: 'Sun', title: 'Inside the Sun', load: () => import('./scenes/sun.js').then((m) => m.buildSun), camera: [1.7, 1.1, 2.9],
     what: 'A fusion core, a zone where energy moves as light, a churning outer zone and a thin visible surface.',
     how: 'Helioseismology (reading the Sun’s vibrations), neutrinos straight from the core, and spectra of its light.',
     unknown: 'Why the corona, the thin outer atmosphere, is over a million degrees when the surface below is about 5,500 °C. Magnetic waves and many tiny flares are the leading suspects.' },
-  { id: 'planets', name: 'Planets', title: 'The eight planets', build: buildPlanets,
+  { id: 'planets', name: 'Planets', title: 'The eight planets', load: () => import('./scenes/planets.js').then((m) => m.buildPlanets),
     what: 'Four small rocky worlds, two gas giants and two ice giants. Colors and interiors here are illustrative.',
     how: 'Spacecraft measure gravity and magnetic fields up close. Mars also has seismic data from InSight.',
     unknown: 'Each planet has its own open question. Pick one.' },
-  { id: 'dying', name: 'Dying stars', title: 'How stars die', build: buildDying,
+  { id: 'dying', name: 'Dying stars', title: 'How stars die', load: () => import('./scenes/dying.js').then((m) => m.buildDying),
     what: 'A star’s birth mass mostly decides whether it leaves a white dwarf, a neutron star or a black hole.',
     how: 'Supernovae caught in the act, pulsar timing, gravitational waves and computer models of stellar interiors.',
     unknown: 'Exactly which massive stars explode and which collapse quietly into black holes.' },
-  { id: 'jwst', name: 'Webb telescope', title: 'James Webb Space Telescope', build: buildJwst, camera: [3.4, 1.7, 4.8],
+  { id: 'jwst', name: 'Webb telescope', title: 'James Webb Space Telescope', load: () => import('./scenes/jwst.js').then((m) => m.buildJwst), camera: [3.4, 1.7, 4.8],
     what: 'A 6.5 m infrared telescope with a sunshield the size of a tennis court, launched in December 2021.',
     how: 'Infrared passes through dust, and light from very distant galaxies arrives stretched into infrared.',
     unknown: 'Why some very early galaxies look brighter and more developed than expected.' },
+  { id: 'debris', name: 'Space debris', title: 'When satellites break apart', load: () => import('./scenes/debris.js').then((m) => m.buildDebris), camera: [2.2, 2.6, 2.6],
+    what: 'Tens of thousands of objects big enough to track circle Earth, and only a minority of them are working satellites. The rest is junk: dead satellites, rocket stages and fragments.',
+    how: 'Radar and telescopes track pieces down to about 10 cm in low orbit. Smaller pieces are estimated from ground tests that smash satellite-like targets, which is the data the NASA Standard Breakup Model is fitted to.',
+    unknown: 'Whether some altitudes have already passed the tipping point where collisions create debris faster than the atmosphere drags it down. This runaway is called the Kessler syndrome.' },
 ];

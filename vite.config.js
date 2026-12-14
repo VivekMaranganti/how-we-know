@@ -1,1 +1,1 @@
-export default { base: './' };
+export default { base: './', build: { chunkSizeWarningLimit: 800 } };

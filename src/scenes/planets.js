@@ -13,7 +13,7 @@ const PLANETS = [
   { name: 'Neptune', km: 24622, a: 0x2743a8, b: 0x5f8ae0, bands: 1, in: [0x2f5f9e, 0x6b5a4a], fact: 'Winds are among the fastest in the solar system.', mystery: 'What powers such strong winds so far from the Sun?' },
 ];
 
-const skin = (planet) => new THREE.ShaderMaterial({
+export const skin = (planet) => new THREE.ShaderMaterial({
   uniforms: { a: { value: new THREE.Color(planet.a) }, b: { value: new THREE.Color(planet.b) }, bands: { value: planet.bands } },
   vertexShader: 'varying vec3 p; varying vec3 n; void main(){ p=normalize(position); n=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: NOISE + /* glsl */`
