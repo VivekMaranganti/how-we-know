@@ -5,7 +5,7 @@ import { anchor } from './common.js';
 const xy = (angle, radius) => new THREE.Vector3(radius / R * Math.sin(angle), radius / R * Math.cos(angle), 0);
 
 export function buildWaves({ scene, ui, label }) {
-  for (const [r, color] of [[6371, 0x24382c], [2891 + 3480 - 2891, 0x5a3a14], [1221, 0x6b5a26]]) {
+  for (const [r, color] of [[6371, 0x24382c], [3480, 0x5a3a14], [1221, 0x6b5a26]]) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(r / R, 128), new THREE.MeshBasicMaterial({ color }));
     disc.position.z = -0.01 + (R - r) * 1e-7;
     scene.add(disc);
