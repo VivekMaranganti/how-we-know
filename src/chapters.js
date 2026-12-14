@@ -32,4 +32,12 @@ export const CHAPTERS = [
     what: 'The 110.6 m rocket that sent Apollo crews to the Moon. It flew 13 times between 1967 and 1973.',
     how: 'Every rocket obeys the same rule, the rocket equation, worked out by Konstantin Tsiolkovsky in 1903. It ties the speed you can gain to how fast your exhaust leaves and how much of your rocket is fuel.',
     unknown: 'Whether fully reusable rockets can make getting to orbit routine and cheap is still being tested.' },
+  { id: 'giants', name: 'Giant planets', title: 'Inside the giant planets', load: () => import('./scenes/giants.js').then((m) => m.buildGiants), camera: [1.7, 1.1, 2.9],
+    what: 'Jupiter and Saturn are mostly hydrogen and helium with no solid surface. Uranus and Neptune hold far more water, ammonia and methane.',
+    how: 'Juno, orbiting Jupiter since 2016, maps its gravity so precisely that it reveals how mass is spread inside. Labs recreate the pressures for a split second with lasers and diamond anvils.',
+    unknown: 'What Jupiter’s core really looks like, and whether diamond rain actually falls inside Uranus and Neptune.' },
+  { id: 'pillars', name: 'Star nurseries', title: 'The Pillars of Creation', load: () => import('./scenes/pillars.js').then((m) => m.buildPillars),
+    what: 'Columns of cold hydrogen gas and dust inside the Eagle Nebula, about 6,500 light-years away. The tallest is roughly 4 light-years long. Stars are forming inside them right now.',
+    how: 'Hubble made them famous in 1995 in visible light. Webb photographed them in infrared in 2022 and showed the young stars inside. Spectra reveal which gases glow and how fast they move.',
+    unknown: 'How much nearby massive stars trigger new stars by squeezing clouds like these, compared with clouds collapsing on their own. And how long the pillars have before they evaporate.' },
 ];
