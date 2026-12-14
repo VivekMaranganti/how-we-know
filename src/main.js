@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CHAPTERS } from './chapters.js';
+
+const view = document.getElementById('view');
+const panel = document.getElementById('panel');
+const nav = document.getElementById('nav');
+const labelLayer = document.getElementById('labels');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+let current = null;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Each scene gets this small API for the side panel and on-screen labels.
+function makeUi() {
+  const controlsBox = el('div', { className: 'controls' });
+  const info = el('div');
+  return {
+    controlsBox, info,
+    button(text, onClick) {
+      const b = el('button', { textContent: text, type: 'button' });
+      b.onclick = () => {
+        for (const o of controlsBox.querySelectorAll('button')) o.ariaPressed = String(o === b);
+        onClick();
+      };
+      controlsBox.append(b);
+      return b;
+    },
+    slider(label, min, max, step, value, onInput) {
+      const out = el('span');
+      const input = el('input', { type: 'range', min, max, step, value });
+      input.oninput = () => { out.textContent = onInput(Number(input.value)); };
+      controlsBox.append(el('label', { style: 'width:100%' }, `${label}: `, out, input));
+      input.oninput();
+      return input;
+    },
+    show(title, ...paragraphs) {
+      info.replaceChildren(el('h2', { textContent: title }), ...paragraphs.map((t) => el('p', { textContent: t })));
+    },
+  };
+}
+
+function open(chapter) {
+  current?.dispose();
+  labelLayer.replaceChildren();
+  for (const b of nav.children) b.ariaPressed = String(b.textContent === chapter.name);
+
+  const ui = makeUi();
+  panel.replaceChildren(
+    el('h1', { textContent: chapter.title }),
+    el('h2', { textContent: "What's there" }), el('p', { textContent: chapter.what }),
+    el('h2', { textContent: 'How we know' }), el('p', { textContent: chapter.how }),
+    el('h2', { textContent: "What we don't know" }), el('p', { textContent: chapter.unknown }),
+    ui.controlsBox, ui.info,
+  );
+  panel.scrollTop = 0;
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(3, 4, 5);
+  scene.add(sun);
+  camera.position.set(...(chapter.camera ?? [0, 0, 4]));
+  controls.target.set(0, 0, 0);
+
+  const labels = [];
+  const label = (text, object) => {
+    const node = el('div', { className: 'label', textContent: text });
+    labelLayer.append(node);
+    labels.push({ node, object });
+  };
+  const { update, pick } = chapter.build({ scene, ui, label, camera });
+
+  current = {
+    scene, labels, update, pick,
+    dispose() {
+      scene.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose()); });
+    },
+  };
+  location.hash = chapter.id;
+}
+
+const ray = new THREE.Raycaster();
+let downAt = [0, 0];
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!current.pick || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+  current.pick(ray);
+});
+
+function resize() {
+  const { clientWidth: w, clientHeight: h } = view;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  // Keep the whole model in frame on tall screens.
+  camera.zoom = Math.min(1, camera.aspect);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+const clock = new THREE.Timer();
+const v = new THREE.Vector3();
+renderer.setAnimationLoop((now) => {
+  clock.update(now);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  controls.update();
+  current.update?.(dt, clock.getElapsed());
+  renderer.render(current.scene, camera);
+  for (const { node, object } of current.labels) {
+    object.getWorldPosition(v).project(camera);
+    node.hidden = v.z > 1 || !object.visible;
+    node.style.left = `${(v.x + 1) / 2 * view.clientWidth}px`;
+    node.style.top = `${(1 - v.y) / 2 * view.clientHeight}px`;
+  }
+});
+
+for (const c of CHAPTERS) {
+  const b = el('button', { textContent: c.name, type: 'button' });
+  b.onclick = () => open(c);
+  nav.append(b);
+}
+resize();
+open(CHAPTERS.find((c) => `#${c.id}` === location.hash) ?? CHAPTERS[0]);
