@@ -31,6 +31,7 @@
 **Space debris**
 - Johnson et al. (2001), "NASA’s new breakup model of EVOLVE 4.0", Advances in Space Research 28(9).
 - Iridium 33 (560 kg) and Cosmos 2251 (950 kg) collision, 10 February 2009; ~2,200 fragments cataloged by 2012: https://arxiv.org/abs/2407.18197
+- Exponential atmosphere: Vallado, table 8-4.
 - J2 secular rates: Vallado, Fundamentals of Astrodynamics and Applications.
 - Object counts: ESA Space Environment Statistics, October 2026.
 
@@ -43,11 +44,11 @@
 - Black hole: non-spinning. Light bending is integrated numerically; Doppler and redshift effects are omitted.
 - Cutaways: crust thickness, the mantle blobs, planet colors and planet interiors are schematic. Jupiter’s layer depths are approximate and model-dependent.
 - Sun oscillation and photon random walk are exaggerated cartoons.
-- Breakup model: the small-fragment area-to-mass rule is used for all sizes, fragment sizes are capped at 1 m, and mass is not conserved. Orbits ignore drag, the Moon and the Sun.
+- Breakup model: the small-fragment area-to-mass rule is used for all sizes, fragment sizes are capped at 1 m, and mass is not conserved. Orbits ignore the Moon and the Sun. Drag uses Vallado’s exponential atmosphere at average solar activity, a drag coefficient of 2.2, and acts only at perigee.
 - Saturn V staging uses one averaged specific impulse for the first stage and ignores gravity and drag losses inside each stage’s burn.
 - Pillars of Creation shapes are artistic.
 
 ## Ideas for later
 - Real textures and models from https://science.nasa.gov/3d-resources/
-- Atmospheric drag in the debris simulation, so you can watch the cloud decay over years.
+- A solar-cycle switch for the atmosphere, which changes decay rates several-fold.
 - A spinning (Kerr) black hole with Doppler beaming.

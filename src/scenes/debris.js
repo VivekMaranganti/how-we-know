@@ -3,6 +3,7 @@ import { stars, anchor } from './common.js';
 import { skin } from './planets.js';
 import { toElements, position, period, RE, MU } from '../physics/orbits.js';
 import { breakup, makeRng } from '../physics/breakup.js';
+import { decay, CD } from '../physics/drag.js';
 
 const D = Math.PI / 180;
 
@@ -39,12 +40,13 @@ const SCENARIOS = {
   },
 };
 
-const SPEEDS = [['1 min/s', 60], ['1 hour/s', 3600], ['1 day/s', 86400], ['1 week/s', 604800]];
+const SPEEDS = [['1 min/s', 60], ['1 hour/s', 3600], ['1 day/s', 86400], ['1 week/s', 604800], ['1 year/s', 3.156e7]];
 
 function duration(s) {
   const a = Math.abs(s);
   if (a < 3600) return `${Math.round(a / 60)} min`;
   if (a < 172800) return `${(a / 3600).toFixed(1)} hours`;
+  if (a > 6.3e7) return `${(a / 3.156e7).toFixed(1)} years`;
   return `${(a / 86400).toFixed(a < 864000 ? 1 : 0)} days`;
 }
 
@@ -89,6 +91,8 @@ export function buildDebris({ scene, ui, label }) {
       const el = toElements(p.P, p.V.map((x, k) => x + dir[k] * f.dv / 1000));
       if (!(el.a > 0 && el.e < 1)) continue;  // escaped Earth entirely
       el.reenters = el.a * (1 - el.e) < RE + 100;
+      el.B = CD * f.am;
+      el.gone = false;
       el.T = period(el.a);
       els.push(el);
       c.setHex(p.color).toArray(colors, colors.length);
@@ -114,7 +118,8 @@ export function buildDebris({ scene, ui, label }) {
     ui.show(scenario === 'collision' ? 'Iridium–Cosmos collision' : 'Rocket stage explosion', ...s.text,
       `The model predicts ${total.toLocaleString('en-US')} pieces of at least ${lmin * 100} cm.` +
       (scenario === 'collision' && lmin === 0.1 ? ' By 2012 the US catalog had logged about 2,200 pieces from the real collision, so the model undercounts this one. Checking models against real events like this is how they get improved.' : ''),
-      'Watch the cloud stretch into a ring within hours, then smear into a shell over weeks as Earth’s bulge twists each fragment’s orbit at a slightly different rate.');
+      'Watch the cloud stretch into a ring within hours, then smear into a shell over weeks as Earth’s bulge twists each fragment’s orbit at a slightly different rate.',
+      'Switch to 1 year/s to watch air drag pull pieces down. Light, flat fragments (high area for their mass) fall first; dense chunks can stay up for decades.');
   }
 
   const status = Object.assign(document.createElement('p'), { style: 'width:100%;margin:6px 0 0' });
@@ -149,7 +154,8 @@ export function buildDebris({ scene, ui, label }) {
         inOrbit = 0;
         for (let k = 0; k < els.length; k++) {
           const el = els[k];
-          if (el.reenters && t > el.T / 2) { buf[k * 3] = buf[k * 3 + 1] = buf[k * 3 + 2] = 0; continue; }
+          if (!el.gone && ((el.reenters && t > el.T / 2) || !decay(el, el.B, dt * speed))) el.gone = true;
+          if (el.gone) { buf[k * 3] = buf[k * 3 + 1] = buf[k * 3 + 2] = 0; continue; }
           inOrbit++;
           position(el, t, tmp);
           toScene(tmp, buf, k * 3);
@@ -161,7 +167,7 @@ export function buildDebris({ scene, ui, label }) {
         sinceText = 0;
         status.textContent = before
           ? `Impact in ${duration(t)}.`
-          : `${duration(t)} after the breakup. ${inOrbit.toLocaleString('en-US')} pieces still in orbit, ${(total - inOrbit).toLocaleString('en-US')} fell into the atmosphere or escaped.`;
+          : `${duration(t)} after the breakup. ${inOrbit.toLocaleString('en-US')} pieces still in orbit, ${(total - inOrbit).toLocaleString('en-US')} burned up or escaped.`;
       }
     },
   };
