@@ -128,8 +128,11 @@ renderer.setAnimationLoop((now) => {
   current.update?.(dt, clock.getElapsed());
   renderer.render(current.scene, camera);
   for (const { node, object } of current.labels) {
+    // Labels whose object was removed from the scene stay hidden.
+    let root = object, shown = object.visible;
+    while (root.parent) { root = root.parent; shown &&= root.visible; }
     object.getWorldPosition(v).project(camera);
-    node.hidden = v.z > 1 || !object.visible;
+    node.hidden = v.z > 1 || !shown || root !== current.scene;
     node.style.left = `${(v.x + 1) / 2 * view.clientWidth}px`;
     node.style.top = `${(1 - v.y) / 2 * view.clientHeight}px`;
   }
