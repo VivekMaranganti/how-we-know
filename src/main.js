@@ -87,7 +87,10 @@ async function open(chapter) {
     labels.push({ node, object });
     return node;
   };
-  const { update, pick } = build({ scene, ui, label, camera });
+  camera.near = 0.01;
+  camera.far = 2000;
+  camera.updateProjectionMatrix();
+  const { update, pick } = build({ scene, ui, label, camera, controls });
 
   current = {
     scene, labels, update, pick,
