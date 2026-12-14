@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #05060a; color: #dfe3ee; font: 15px/1.55 system-ui, sans-serif; }
-nav { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid #1d2130; flex-wrap: wrap; }
+nav { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid #1d2130; overflow-x: auto; scrollbar-width: thin; }
+nav button { flex: none; }
 button { background: #12151f; color: inherit; border: 1px solid #272c3d; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
 button:hover, button[aria-pressed="true"] { border-color: #8fa8ff; }
 main { flex: 1; display: flex; min-height: 0; }
