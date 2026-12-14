@@ -28,4 +28,8 @@ export const CHAPTERS = [
     what: 'Tens of thousands of objects big enough to track circle Earth, and only a minority of them are working satellites. The rest is junk: dead satellites, rocket stages and fragments.',
     how: 'Radar and telescopes track pieces down to about 10 cm in low orbit. Smaller pieces are estimated from ground tests that smash satellite-like targets, which is the data the NASA Standard Breakup Model is fitted to.',
     unknown: 'Whether some altitudes have already passed the tipping point where collisions create debris faster than the atmosphere drags it down. This runaway is called the Kessler syndrome.' },
+  { id: 'rockets', name: 'Rockets', title: 'Saturn V', load: () => import('./scenes/rockets.js').then((m) => m.buildRockets), camera: [5.2, 0.4, 5.8],
+    what: 'The 110.6 m rocket that sent Apollo crews to the Moon. It flew 13 times between 1967 and 1973.',
+    how: 'Every rocket obeys the same rule, the rocket equation, worked out by Konstantin Tsiolkovsky in 1903. It ties the speed you can gain to how fast your exhaust leaves and how much of your rocket is fuel.',
+    unknown: 'Whether fully reusable rockets can make getting to orbit routine and cheap is still being tested.' },
 ];
