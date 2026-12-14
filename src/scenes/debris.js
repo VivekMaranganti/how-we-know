@@ -113,7 +113,7 @@ export function buildDebris({ scene, ui, label }) {
     tags.forEach((node, i) => { node.textContent = parents[i]?.name ?? ''; });
     ui.show(scenario === 'collision' ? 'Iridium–Cosmos collision' : 'Rocket stage explosion', ...s.text,
       `The model predicts ${total.toLocaleString('en-US')} pieces of at least ${lmin * 100} cm.` +
-      (scenario === 'collision' && lmin === 0.1 ? ' The real collision produced well over 2,000 cataloged pieces, so the model undercounts this one. Checking models against real events like this is how they get improved.' : ''),
+      (scenario === 'collision' && lmin === 0.1 ? ' By 2012 the US catalog had logged about 2,200 pieces from the real collision, so the model undercounts this one. Checking models against real events like this is how they get improved.' : ''),
       'Watch the cloud stretch into a ring within hours, then smear into a shell over weeks as Earth’s bulge twists each fragment’s orbit at a slightly different rate.');
   }
 

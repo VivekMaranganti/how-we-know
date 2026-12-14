@@ -4,7 +4,7 @@ import { cutaway, stars, anchor, NOISE } from './common.js';
 const LAYERS = [
   { name: 'Photosphere', r: 1, color: 0xffa62b, glow: 0.8, text: 'The visible "surface", about 5,500 °C. A few hundred km thick.' },
   { name: 'Convection zone', r: 0.985, color: 0xd9541e, glow: 0.45, text: 'Outer 29% of the radius. Hot gas rises, cools and sinks, like a boiling pot.' },
-  { name: 'Radiative zone', r: 0.71, color: 0xf08c2e, glow: 0.55, text: 'Energy moves as light, absorbed and re-emitted endlessly. It takes something like 10,000 to 170,000 years to get out.' },
+  { name: 'Radiative zone', r: 0.71, color: 0xf08c2e, glow: 0.55, text: 'Energy moves as light, absorbed and re-emitted endlessly. Models put the trip out at around 170,000 years, with estimates ranging from tens of thousands to over half a million.' },
   { name: 'Core', r: 0.25, color: 0xfff1c4, glow: 1, text: 'About 15 million °C and 150 times the density of water. Hydrogen fuses into helium here.' },
 ];
 
@@ -76,7 +76,7 @@ export function buildSun({ scene, ui, label }) {
   ui.button('Surface', () => { mode('surface'); ui.show('Sunspots', 'Dark patches where magnetic fields choke off convection, so less heat arrives. They are still thousands of degrees. Their number rises and falls on a cycle of about 11 years.'); }).ariaPressed = 'true';
   ui.button('Cut it open', () => { mode('inside'); ui.show('Layers', 'Tap a layer to read about it.'); });
   ui.button('Ringing Sun', () => { mode('ring'); ui.show('Helioseismology', 'The surface bobs in and out with a period of about 5 minutes. Millions of overlapping patterns like this one exist, each probing to a different depth.', 'Their frequencies give the sound speed inside the Sun, the same idea as using earthquakes on Earth.'); });
-  ui.button('Trapped light', () => { mode('light'); restart(); ui.show('Random walk', 'Light in the Sun travels a tiny distance, gets absorbed and leaves in a random direction. To get N times farther it needs about N² steps.', 'Cartoon only: the real step is around a centimetre or less, so the real walk is unimaginably longer.'); });
+  ui.button('Trapped light', () => { mode('light'); restart(); ui.show('Random walk', 'Light in the Sun travels a tiny distance, gets absorbed and leaves in a random direction. To get N times farther it needs about N² steps.', 'Cartoon only: the real step is around a millimetre, so the real walk is unimaginably longer.'); });
   mode('surface');
   ui.show('Sunspots', 'Dark patches where magnetic fields choke off convection, so less heat arrives. They are still thousands of degrees.');
 

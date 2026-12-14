@@ -1,21 +1,53 @@
 # Sources and simplifications
 
-## Sources
+## Sources by chapter
+
+**Earth and seismic waves**
 - Dziewonski and Anderson (1981), Preliminary Reference Earth Model (PREM): seismic velocities.
-- Sukhbold et al. (2016), and Ertl et al. (2016), https://arxiv.org/abs/1503.07522: which massive stars explode.
+- Large low-velocity provinces: Nature Communications Earth & Environment (2025), doi:10.1038/s43247-025-02700-8.
+
+**Sun**
+- Photon escape: about 170,000 years (Mitalas and Sills, 1992), as quoted by NASA.
+- Coronal heating and Parker Solar Probe: Physics Today, April 2023, "Unveiling the mystery of solar-coronal heating".
+
+**Dying stars**
+- Sukhbold et al. (2016); Ertl et al. (2016), https://arxiv.org/abs/1503.07522: which massive stars explode.
 - Remnant outcomes are not a simple function of mass: https://arxiv.org/abs/1712.00021
 
-Most other numbers are standard textbook values written from general knowledge.
-**Check each one against a primary source before publishing the site.**
+**Giant planets**
+- Militzer et al. (2022), Juno gravity implies a dilute core out to ~63% of Jupiter’s radius, doi:10.3847/PSJ/ac7ec8.
+- Wind depth ~3,000 km and molecular-to-metallic transition near ~100 GPa: https://arxiv.org/abs/2401.12166
+- Diamond rain lab result: Kraus et al. (2017), Nature Astronomy; SLAC press release, 21 August 2017.
+
+**Pillars of Creation**
+- NASA/ESA/CSA Webb release, 19 October 2022: 6,500 light-years away, field about 8 light-years across.
+
+**Stars**
+- Stefan–Boltzmann law; blackbody color fit by Tanner Helland. Radii and temperatures are typical published values.
+
+**Webb telescope**
+- NASA mission facts. The model is built from primitives, not engineering drawings.
+
+**Space debris**
+- Johnson et al. (2001), "NASA’s new breakup model of EVOLVE 4.0", Advances in Space Research 28(9).
+- Iridium 33 (560 kg) and Cosmos 2251 (950 kg) collision, 10 February 2009; ~2,200 fragments cataloged by 2012: https://arxiv.org/abs/2407.18197
+- J2 secular rates: Vallado, Fundamentals of Astrodynamics and Applications.
+- Object counts: ESA Space Environment Statistics, October 2026.
+
+**Rockets**
+- Saturn V stage masses and specific impulse: Wikipedia “Saturn V” infobox. S-IVB gross mass approximate.
 
 ## Simplifications
-- Seismic rays: PREM is reduced to straight-line segments between linear layers. No reflections or diffraction.
+- Seismic rays: PREM reduced to straight segments in thin layers. No reflections or diffraction.
 - Star fates: single, non-rotating, roughly solar composition. Binaries change the picture a lot.
 - Black hole: non-spinning. Light bending is integrated numerically; Doppler and redshift effects are omitted.
-- Cutaways: crust thickness, the mantle blobs, planet colors and planet interiors are schematic.
+- Cutaways: crust thickness, the mantle blobs, planet colors and planet interiors are schematic. Jupiter’s layer depths are approximate and model-dependent.
 - Sun oscillation and photon random walk are exaggerated cartoons.
-- Webb is built from primitive shapes, not from NASA engineering models.
+- Breakup model: the small-fragment area-to-mass rule is used for all sizes, fragment sizes are capped at 1 m, and mass is not conserved. Orbits ignore drag, the Moon and the Sun.
+- Saturn V staging uses one averaged specific impulse for the first stage and ignores gravity and drag losses inside each stage’s burn.
+- Pillars of Creation shapes are artistic.
 
 ## Ideas for later
 - Real textures and models from https://science.nasa.gov/3d-resources/
-- Rockets, more satellites, and the orbital debris simulation (NASA Standard Breakup Model, Johnson et al. 2001).
+- Atmospheric drag in the debris simulation, so you can watch the cloud decay over years.
+- A spinning (Kerr) black hole with Doppler beaming.

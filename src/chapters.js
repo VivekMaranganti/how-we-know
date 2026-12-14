@@ -29,7 +29,7 @@ export const CHAPTERS = [
     how: 'Infrared passes through dust, and light from very distant galaxies arrives stretched into infrared.',
     unknown: 'Why some very early galaxies look brighter and more developed than expected.' },
   { id: 'debris', name: 'Space debris', title: 'When satellites break apart', load: () => import('./scenes/debris.js').then((m) => m.buildDebris), camera: [2.2, 2.6, 2.6],
-    what: 'Tens of thousands of objects big enough to track circle Earth, and only a minority of them are working satellites. The rest is junk: dead satellites, rocket stages and fragments.',
+    what: 'About 47,000 objects in Earth orbit are tracked, and only about a third of them are working satellites. The rest is junk: dead satellites, rocket stages and fragments.',
     how: 'Radar and telescopes track pieces down to about 10 cm in low orbit. Smaller pieces are estimated from ground tests that smash satellite-like targets, which is the data the NASA Standard Breakup Model is fitted to.',
     unknown: 'Whether some altitudes have already passed the tipping point where collisions create debris faster than the atmosphere drags it down. This runaway is called the Kessler syndrome.' },
   { id: 'rockets', name: 'Rockets', title: 'Saturn V', load: () => import('./scenes/rockets.js').then((m) => m.buildRockets), camera: [5.2, 0.4, 5.8],
