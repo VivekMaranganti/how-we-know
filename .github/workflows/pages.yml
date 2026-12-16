@@ -26,6 +26,8 @@ jobs:
         with:
           path: dist
   deploy:
+    # Pages only works once the repo is public (or on a paid plan).
+    if: github.event.repository.private == false
     needs: build
     runs-on: ubuntu-latest
     environment:
