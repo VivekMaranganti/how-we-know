@@ -1,5 +1,7 @@
 # How We Know
 
+**Live site: https://vivekmaranganti.github.io/how-we-know/**
+
 An interactive 3D guide to space. Every chapter answers three questions: what's
 there, how we figured it out, and what we still don't know.
 
