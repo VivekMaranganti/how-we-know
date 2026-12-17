@@ -115,6 +115,7 @@ export function createGuide(container) {
     hide() { clearInterval(timer); root.hidden = true; this.unplace(); },
     advance,
     get talking() { return root.classList.contains('talking'); },
+    get shown() { return !root.hidden; },
     // Anchor the bubble at a pixel position in the view (its bottom-left corner); null goes back to the corner sprite.
     place(x, y) {
       root.classList.add('placed');

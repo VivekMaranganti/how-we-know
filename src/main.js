@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { CHAPTERS } from './chapters.js';
 import { createGuide } from './guide.js';
+import { createGuide3D } from './guide3d.js';
 
 const view = document.getElementById('view');
 // Scene controls float over the view; there is no side panel.
@@ -17,6 +18,7 @@ const guide = createGuide(view);
 view.append(tools);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+const guide3d = createGuide3D(renderer, guide, view);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 view.prepend(renderer.domElement);
 renderer.localClippingEnabled = true;
@@ -143,7 +145,9 @@ const ray = new THREE.Raycaster();
 let downAt = [0, 0];
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!current?.pick || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (guide3d.hit(e.clientX, e.clientY)) { guide.advance(); return; }
+  if (!current?.pick) return;
   const r = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
   current.pick(ray);
@@ -168,6 +172,7 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   if (!current) return;
   current.update?.(dt, clock.getElapsed());
+  guide3d.update(dt, clock.getElapsed());
   if (current.bloom) {
     renderer.toneMapping = current.bloom.neutral ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
     gradePass.uniforms.amount.value = current.bloom.grade ?? 0;
@@ -177,9 +182,11 @@ renderer.setAnimationLoop((now) => {
     renderPass.camera = camera;
     Object.assign(bloomPass, current.bloom);
     composer.render();
+    guide3d.render();
   } else {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.render(current.scene, camera);
+    guide3d.render();
   }
   for (const { node, object } of current.labels) {
     // Labels whose object was removed from the scene stay hidden.
