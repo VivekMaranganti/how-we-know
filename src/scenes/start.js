@@ -2,67 +2,85 @@ import * as THREE from 'three';
 import { stars } from './common.js';
 import { buildSunBody } from './sunbody.js';
 import { buildGlobe } from './globe.js';
+import { buildParker } from './parker.js';
 import { GM, KMS, EARTH_SPEED, step, perihelion, pushToEscape } from '../physics/sundive.js';
 
 // The opening is a challenge: get a probe into the Sun. It sounds easy and isn't, because the probe is
 // already moving sideways with Earth at ~30 km/s. Units: AU and days. Jubo's lines are placeholders.
+//
+// The camera tells the story: up close next to Earth while you aim, pulling back to follow the flight,
+// then either wide to show the whole miss or in tight against the Sun when you make it.
 
 const CORONA = 0.0459;            // ~9.9 solar radii, as deep as Parker Solar Probe goes
 const DAYS_PER_SECOND = 32;
-const ARROW_SCALE = 0.014;        // AU of arrow per km/s
 const MAX_PUSH = 40;              // km/s
+const UP = new THREE.Vector3(0, 1, 0);
 
 const CSS = `
-.push{position:absolute;transform:translate(14px,-50%);padding:4px 9px;border-radius:8px;background:rgba(10,16,32,.6);border:1px solid rgba(255,176,112,.5);color:#ffd2a8;font:600 14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
-.hint{position:absolute;pointer-events:none;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid rgba(111,240,255,.8);animation:hint 1.6s ease-out infinite}
+.push{position:absolute;transform:translate(-50%,-190%);padding:4px 9px;border-radius:8px;background:rgba(10,16,32,.6);border:1px solid rgba(255,176,112,.5);color:#ffd2a8;font:600 14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
+.hint{position:absolute;pointer-events:none;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid rgba(111,240,255,.8);animation:hint 1.6s ease-out infinite}
 @keyframes hint{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.hint{animation:none}}`;
 
+// A solid arrow lying in the orbit plane, drawn on top of everything.
 function arrow(color) {
-  const a = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, color, 0.05, 0.03);
-  a.line.material.linewidth = 2;
-  a.visible = false;
-  return a;
-}
-function setArrow(a, from, vx, vy) {
-  const len = Math.hypot(vx, vy) * KMS * ARROW_SCALE;
-  a.visible = len > 0.01;
-  if (!a.visible) return;
-  a.position.copy(from);
-  a.setDirection(new THREE.Vector3(vx, 0, -vy).normalize());
-  a.setLength(len, Math.min(0.06, len * 0.4), Math.min(0.035, len * 0.25));
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false });
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0), m);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 16).translate(0, 0.5, 0), m);
+  g.add(shaft, head);
+  g.renderOrder = 10;
+  g.traverse((o) => { o.renderOrder = 10; });
+  g.visible = false;
+  g.set = (from, dir, len, width) => {
+    g.visible = len > width * 2;
+    if (!g.visible) return;
+    const hl = Math.min(len * 0.35, width * 5);
+    g.position.copy(from);
+    g.quaternion.setFromUnitVectors(UP, dir);
+    shaft.scale.set(width, len - hl, width);
+    head.position.y = len - hl;
+    head.scale.set(width * 2.6, hl, width * 2.6);
+  };
+  return g;
 }
 
 export function buildStart({ scene, ui, camera, controls, renderer }) {
   if (!document.getElementById('start-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'start-css', textContent: CSS }));
   const layer = document.getElementById('labels');
-  stars(scene, 3000, 300);
-  scene.add(new THREE.AmbientLight(0x404858, 0.4));
-  const light = new THREE.PointLight(0xfff1dc, 6, 0, 0);
-  scene.add(light);
+  stars(scene, 4000, 300);
+  scene.add(new THREE.AmbientLight(0x50586a, 0.5));
+  scene.add(new THREE.PointLight(0xfff1dc, 3.2, 0, 0));
+  const fill = new THREE.DirectionalLight(0xc9d6ff, 1.3);
+  fill.position.set(0.3, 1, 0.2);
+  scene.add(fill);
 
-  // The Sun, drawn as big as its corona out to where Parker flies: that is the target.
+  // The Sun, drawn as big as Parker's closest distance: reaching the glow counts as making it.
   const sun = buildSunBody();
   sun.group.scale.setScalar(CORONA / 1.6);
   scene.add(sun.group);
   const ring = (r, color, opacity) => {
     const pts = [];
-    for (let i = 0; i <= 256; i++) { const a = (i / 256) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+    for (let i = 0; i <= 512; i++) { const a = (i / 512) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
     return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
   };
-  scene.add(ring(0.387, 0x8b8f99, 0.25), ring(0.723, 0xd9b77a, 0.3), ring(1, 0x5ea8ff, 0.45));
+  scene.add(ring(0.387, 0x8b8f99, 0.25), ring(0.723, 0xd9b77a, 0.3), ring(1, 0x5ea8ff, 0.35));
 
   const earth = buildGlobe(new THREE.Vector3(-1, 0, 0));
   earth.group.scale.setScalar(0.035);
   scene.add(earth.group);
 
-  const probe = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: 0x9fe8ff, blending: THREE.AdditiveBlending, depthWrite: false }));
-  halo.scale.setScalar(0.09);
-  probe.add(halo);
+  // The probe: the real Parker model, kept at a readable size on screen wherever the camera is.
+  const parker = buildParker({ sunAhead: false });
+  parker.root.position.z = 1.2;   // centre the model (shield at +z, boom trailing far behind)
+  const probe = new THREE.Group();
+  probe.add(parker.root);
   scene.add(probe);
+  const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: 0xffb070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  scene.add(puff);
+
   const TRAIL = 1500, trailPos = new Float32Array(TRAIL * 3);
-  const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7 }));
+  const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.75 }));
   trail.geometry.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
   trail.frustumCulled = false;
   scene.add(trail);
@@ -73,33 +91,42 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   const hint = Object.assign(document.createElement('div'), { className: 'hint', hidden: true });
   layer.append(pushTag, hint);
 
-  // Top-down view of the inner solar system, slightly tilted.
-  camera.position.set(0, 2.5, 1.25);
-  controls.target.set(0, 0, 0);
   controls.enabled = false;
-  camera.near = 0.01; camera.far = 2000; camera.updateProjectionMatrix();
+  camera.near = 0.0005; camera.far = 2000; camera.updateProjectionMatrix();
 
-  const world = (s, out = new THREE.Vector3()) => out.set(s.x, 0, -s.y);
-  let earthAngle = 0;
+  const world = (st, out = new THREE.Vector3()) => out.set(st.x, 0, -st.y);
+  const earthAngle0 = 2.2;
+  let earthAngle = earthAngle0;
   const earthAt = (a) => ({ x: Math.cos(a), y: Math.sin(a), vx: -Math.sin(a) * EARTH_SPEED, vy: Math.cos(a) * EARTH_SPEED });
+  const startState = () => earthAt(earthAngle + 0.065);
 
-  let mode = 'wait', attempts = 0, showVelocity = false, s = null, simDays = 0, trailN = 0, passedClosest = false, lastPush = 0;
+  let mode = 'wait', attempts = 0, showVelocity = false, s = startState(), simDays = 0, trailN = 0, passedClosest = false, lastPush = 0, puffT = 9;
   let drag = null;
+  const launchFrame = { u: new THREE.Vector3(1, 0, 0), t: new THREE.Vector3(0, 0, -1) };
 
   function reset() {
     mode = 'aim';
-    s = earthAt(earthAngle);
+    ui.guide.hide();
+    earthAngle = earthAngle0;
+    s = startState();
     trailN = 0;
     trail.geometry.setDrawRange(0, 0);
+    trail.visible = true;
     passedClosest = false;
+    probe.visible = true;
     pushArrow.visible = resultArrow.visible = false;
+    parker.set(0, 0);
     hint.hidden = false;
   }
 
   function launch(pvx, pvy) {
+    world(s, launchFrame.u).normalize();
+    launchFrame.t.set(s.vx, 0, -s.vy).normalize();
     s.vx += pvx; s.vy += pvy;
     lastPush = Math.hypot(pvx, pvy) * KMS;
     if (import.meta.env.DEV) console.log('launch', lastPush.toFixed(1), 'km/s, perihelion', perihelion(s).toFixed(3), 'AU');
+    puff.position.copy(probe.position);
+    puffT = 0;
     mode = 'flying';
     simDays = 0;
     attempts++;
@@ -109,7 +136,7 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   }
 
   function missed() {
-    mode = 'done';
+    mode = 'missed';
     if (!showVelocity && attempts >= 2) {
       showVelocity = true;
       ui.say('Missed again. It keeps swinging around the Sun instead of falling in.',
@@ -123,64 +150,86 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   }
 
   function escaped() {
-    mode = 'done';
+    mode = 'escaped';
     ui.say({ text: `That push threw it right out of the solar system. Took only ${lastPush.toFixed(0)} km/s, too.`, choices: [{ label: 'Try again', pick: reset }] });
   }
 
   function arrived() {
-    mode = 'done';
-    const escape = pushToEscape();
-    ui.say('You made it. That’s as deep into the Sun’s atmosphere as any spacecraft has ever gone.',
-      `Your push: ${lastPush.toFixed(0)} km/s. Leaving the solar system for good would take only about ${escape.toFixed(0)}.`,
-      { text: 'No rocket can carry that much fuel. So how did a real spacecraft get there?', choices: [
-        { label: 'Find out', pick: () => ui.go('sun') },
-        { label: 'Play again', pick: reset },
-      ] });
+    mode = 'arrived';
+    // Park the probe at the edge of the glow, shield first, heat shield glowing.
+    world(s, probe.position).normalize().multiplyScalar(CORONA * 1.25);
+    s.vx = s.vy = 0;
+    parker.set(1, 1.4);
+    trail.visible = false;
+    setTimeout(() => {
+      const escape = pushToEscape();
+      ui.say('You made it. That’s as deep into the Sun’s atmosphere as any spacecraft has ever gone.',
+        `Your push: ${lastPush.toFixed(0)} km/s. Leaving the solar system for good would take only about ${escape.toFixed(0)}.`,
+        { text: 'No rocket can carry that much fuel. So how did a real spacecraft get there?', choices: [
+          { label: 'Find out', pick: () => ui.go('sun') },
+          { label: 'Play again', pick: reset },
+        ] });
+    }, 1600);
   }
 
-  // --- Dragging from the probe sets the push. ---
-  const canvas = renderer.domElement, ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), v3 = new THREE.Vector3();
+  // --- Screen helpers ---
+  const canvas = renderer.domElement, ray = new THREE.Raycaster(), plane = new THREE.Plane(UP, 0), hit = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const rect = () => canvas.getBoundingClientRect();
+  const screenOf = (p) => { v3.copy(p).project(camera); const r = rect(); return [(v3.x + 1) / 2 * r.width, (1 - v3.y) / 2 * r.height]; };
+  const worldPerPx = (p) => camera.position.distanceTo(p) * 2 * Math.tan((camera.fov * Math.PI) / 360) / camera.zoom / rect().height;
+  // A full-strength push (40 km/s) is a drag across ~45% of the shorter side of the screen.
+  const worldPerKms = () => worldPerPx(probe.position) * (Math.min(rect().width, rect().height) * 0.45) / MAX_PUSH;
   const toWorld = (e) => {
-    const r = canvas.getBoundingClientRect();
+    const r = rect();
     ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
     return ray.ray.intersectPlane(plane, hit) ? hit : null;
   };
-  const screenOf = (p) => { v3.copy(p).project(camera); const r = canvas.getBoundingClientRect(); return [(v3.x + 1) / 2 * r.width, (1 - v3.y) / 2 * r.height]; };
-  const pushFrom = (p) => {
-    let dx = p.x - probe.position.x, dy = -(p.z - probe.position.z);
-    const km = Math.hypot(dx, dy) / ARROW_SCALE;
-    if (km > MAX_PUSH) { dx *= MAX_PUSH / km; dy *= MAX_PUSH / km; }
-    return [dx / ARROW_SCALE / KMS, dy / ARROW_SCALE / KMS];
+  const dirOf = (vx, vy) => new THREE.Vector3(vx, 0, -vy).normalize();
+  const showArrow = (a, vx, vy) => {
+    const w = worldPerKms();
+    a.set(probe.position, dirOf(vx, vy), Math.hypot(vx, vy) * KMS * w, w * 0.55);
   };
+
+  // --- Dragging from the probe sets the push. The arrow tip stays under your finger. ---
+  let settled = false;
   function down(e) {
-    if (mode !== 'aim') return;
-    const [sx, sy] = screenOf(probe.position), r = canvas.getBoundingClientRect();
-    if (Math.hypot(e.clientX - r.left - sx, e.clientY - r.top - sy) > 44) return;
+    if (mode !== 'aim' || !settled) return;
+    const [sx, sy] = screenOf(probe.position), r = rect();
+    if (Math.hypot(e.clientX - r.left - sx, e.clientY - r.top - sy) > 110) return;
     drag = { id: e.pointerId };
     canvas.setPointerCapture(e.pointerId);
     e.stopPropagation();
   }
+  // Direction comes from where your finger points on the orbit plane; strength from how far you dragged
+  // on screen, so pushing "into" the screen (toward the Sun) isn't hypersensitive.
   function move(e) {
     if (!drag) return;
     const p = toWorld(e);
     if (!p) return;
-    const [pvx, pvy] = pushFrom(p);
-    setArrow(pushArrow, probe.position, pvx, pvy);
-    if (showVelocity) setArrow(resultArrow, probe.position, s.vx + pvx, s.vy + pvy);
+    const r0 = rect(), [sx, sy] = screenOf(probe.position);
+    const px = Math.hypot(e.clientX - r0.left - sx, e.clientY - r0.top - sy);
+    const km = Math.min(MAX_PUSH, px / (Math.min(r0.width, r0.height) * 0.45) * MAX_PUSH);
+    const dx = p.x - probe.position.x, dy = -(p.z - probe.position.z), len = Math.hypot(dx, dy) || 1;
+    const pvx = (dx / len) * km / KMS, pvy = (dy / len) * km / KMS;
+    showArrow(pushArrow, pvx, pvy);
+    if (showVelocity) showArrow(resultArrow, s.vx + pvx, s.vy + pvy);
     pushTag.hidden = false;
-    const r = canvas.getBoundingClientRect();
+    const r = rect();
     pushTag.style.left = `${e.clientX - r.left}px`;
     pushTag.style.top = `${e.clientY - r.top}px`;
-    pushTag.textContent = `${(Math.hypot(pvx, pvy) * KMS).toFixed(1)} km/s`;
+    pushTag.textContent = `${km.toFixed(1)} km/s`;
     drag.push = [pvx, pvy];
+    drag.px = px;
+    if (px < 28) { pushArrow.visible = resultArrow.visible = false; pushTag.hidden = true; return; }
   }
   function up() {
     if (!drag) return;
-    const push = drag.push;
+    const push = drag.push, drag0 = drag.px ?? 0;
     drag = null;
     pushTag.hidden = true;
-    if (push && Math.hypot(...push) * KMS > 0.5) launch(...push);
-    else { pushArrow.visible = resultArrow.visible = false; }
+    // A tap or a jitter isn't a launch: it takes a real drag.
+    if (push && drag0 > 28) launch(...push);
+    else pushArrow.visible = resultArrow.visible = false;
   }
   canvas.addEventListener('pointerdown', down, true);
   canvas.addEventListener('pointermove', move);
@@ -188,57 +237,114 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   canvas.addEventListener('pointercancel', up);
 
   ui.say('Hi, I’m Jubo.',
-    { text: 'See the little probe next to Earth? Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
+    { text: 'This little probe is parked next to Earth. Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
       reset();
       ui.say('Drag from the probe in the direction you want to push it. The longer the drag, the harder the push. Let go to fire.');
     } }] });
 
-  const pos = new THREE.Vector3();
+  // --- Camera rig: each mode has a shot; the camera eases toward it. ---
+  const want = { pos: new THREE.Vector3(), target: new THREE.Vector3() }, look = new THREE.Vector3();
+  const tmp = { u: new THREE.Vector3(), t: new THREE.Vector3(), d: new THREE.Vector3() };
+  let snapped = false, probePx = 200;
+  function shot() {
+    const P = probe.position, r = P.length();
+    const u = tmp.u.copy(P).normalize(), t = tmp.t.set(s.vx, 0, -s.vy);
+    if (t.lengthSq() < 1e-12) t.copy(launchFrame.t); else t.normalize();
+    if (mode === 'wait' || mode === 'aim') {
+      // Over the probe's shoulder, Earth beside it, the Sun far ahead.
+      // From above and behind: the Sun is "up" the screen, Earth off to one side, and the direction of
+      // travel runs left-right so pushing against it reads clearly.
+      want.pos.copy(P).addScaledVector(u, 0.085).addScaledVector(UP, 0.072).addScaledVector(t, 0.012);
+      // Point between the probe and the Sun so both are always in frame, whatever the screen shape.
+      const toProbe = tmp.d.copy(P).sub(want.pos).normalize(), toSun = look.copy(want.pos).negate().normalize();
+      const wp = camera.aspect < 1 ? 0.48 : 0.56;   // tall screens have room to sit the probe higher, clear of Jubo
+      want.target.copy(want.pos).addScaledVector(toProbe.multiplyScalar(wp).addScaledVector(toSun, 1 - wp).normalize(), 0.1);
+    } else if (mode === 'flying') {
+      // Pull back to keep both the probe and the Sun in frame; closer as it falls in.
+      want.target.copy(P).multiplyScalar(0.5);
+      const dist = 0.3 + r * 1.35;
+      tmp.d.copy(launchFrame.u).multiplyScalar(0.55).addScaledVector(UP, 1).addScaledVector(launchFrame.t, -0.2).normalize();
+      want.pos.copy(want.target).addScaledVector(tmp.d, dist);
+    } else if (mode === 'missed' || mode === 'escaped') {
+      // Wide, nearly top-down: the whole swing around the Sun is the answer to "what happened?"
+      want.target.set(0, 0, 0).lerp(P, 0.25);
+      tmp.d.copy(launchFrame.u).multiplyScalar(0.4).addScaledVector(UP, 1).normalize();
+      want.pos.copy(want.target).addScaledVector(tmp.d, mode === 'escaped' ? 4.2 : 2.9);
+    } else if (mode === 'arrived') {
+      // In tight: the probe in front, the Sun filling everything behind it.
+      want.target.copy(P).lerp(look.set(0, 0, 0), 0.15);
+      want.pos.copy(P).addScaledVector(u, 0.05).addScaledVector(UP, 0.018).addScaledVector(t.copy(launchFrame.t), 0.03);
+    }
+  }
+
   // Test hook (dev builds only): where the probe is on screen, and where its velocity arrow points.
   if (import.meta.env.DEV) window.__start = () => {
-    const tip = probe.position.clone().add(new THREE.Vector3(s.vx, 0, -s.vy).multiplyScalar(KMS * ARROW_SCALE));
-    return { probe: screenOf(probe.position), tip: screenOf(tip), mode };
+    const tip = probe.position.clone().addScaledVector(dirOf(s.vx, s.vy), Math.hypot(s.vx, s.vy) * KMS * worldPerKms());
+    return { probe: screenOf(probe.position), tip: screenOf(tip), sun: screenOf(new THREE.Vector3()), mode, settled };
   };
+
   return {
-    bloom: { strength: 0.7, radius: 0.5, threshold: 1.0, exposure: 1, neutral: true, grade: 0.2 },
+    bloom: { strength: 0.6, radius: 0.5, threshold: 1.1, exposure: 1, neutral: true, grade: 0.2 },
     update(dt, time) {
       sun.update(time);
       sun.group.lookAt(camera.position);
       earth.update(dt);
       const days = dt * DAYS_PER_SECOND;
-      // Time stands still while you aim, so the target doesn't slide away under your finger.
-      if (mode !== 'aim') earthAngle += (mode === 'wait' ? days * 0.15 : days) * Math.sqrt(GM);
-      const e = earthAt(earthAngle);
-      earth.group.position.copy(world(e, pos));
+      // Time stands still until you fire, so the target never slides away under your finger.
+      if (mode !== 'aim' && mode !== 'wait') earthAngle += days * Math.sqrt(GM);
+      world(earthAt(earthAngle), earth.group.position);
+      earth.setSun(look.copy(earth.group.position).negate());
 
-      if (mode === 'aim' || mode === 'wait') {
-        s = mode === 'aim' ? earthAt(earthAngle + 0.05) : s;
-        probe.visible = mode === 'aim';
-        if (s) {
-          world(s, probe.position);
-          const [hx, hy] = screenOf(probe.position);
-          hint.style.left = `${hx}px`; hint.style.top = `${hy}px`;
-          if (showVelocity && !drag) setArrow(velArrow, probe.position, s.vx, s.vy);
-        }
-      } else if (mode === 'flying' || mode === 'done') {
+      if (mode === 'wait' || mode === 'aim') {
+        s = startState();
+        world(s, probe.position);
+        if (showVelocity && mode === 'aim' && !drag && settled) showArrow(velArrow, s.vx, s.vy);
+      } else if (mode !== 'arrived') {
         const radialBefore = s.x * s.vx + s.y * s.vy;
         step(s, days);
         simDays += days;
         world(s, probe.position);
         if (trailN < TRAIL) { probe.position.toArray(trailPos, trailN * 3); trailN++; trail.geometry.setDrawRange(0, trailN); trail.geometry.attributes.position.needsUpdate = true; }
         const r = Math.hypot(s.x, s.y), radial = s.x * s.vx + s.y * s.vy;
+        parker.set(1 - THREE.MathUtils.smoothstep(r, 0.15, 0.5), 0);
         if (mode === 'flying') {
-          if (r < CORONA) { arrived(); s.vx = s.vy = 0; s.x = s.y = 0; probe.visible = false; }
+          if (r < CORONA) arrived();
           else if (r > 2.4) escaped();
           else if (radialBefore < 0 && radial >= 0 && !passedClosest) {
             passedClosest = true;
-            // Check the whole orbit, not just this frame: did it reach the corona?
             // Near the Sun it moves too fast to check frame by frame, so use the orbit's true closest point.
-            if (perihelion(s) > CORONA) setTimeout(() => mode === 'flying' && missed(), 900);
-            else { arrived(); s.vx = s.vy = 0; s.x = s.y = 0; probe.visible = false; }
+            if (perihelion(s) > CORONA) setTimeout(() => mode === 'flying' && missed(), 700);
+            else arrived();
           } else if (simDays > 500) missed();
         }
       }
+
+      // Shield always faces the Sun, as Parker's does.
+      probe.lookAt(0, 0, 0);
+
+      shot();
+      const k = snapped ? 1 - Math.exp(-dt * (mode === 'flying' ? 3 : 2)) : 1;
+      snapped = true;
+      camera.position.lerp(want.pos, k);
+      controls.target.lerp(want.target, k);
+      camera.lookAt(controls.target);
+      settled = camera.position.distanceTo(want.pos) < 0.03 * camera.position.distanceTo(probe.position);
+
+      // Keep the probe readable: big up close, a small but real spacecraft during the flight.
+      const r = rect();
+      const goalPx = mode === 'wait' || mode === 'aim' ? Math.min(r.height * 0.24, r.width * 0.38) : mode === 'arrived' ? Math.min(r.height * 0.2, r.width * 0.28) : 48;
+      probePx += (goalPx - probePx) * Math.min(1, dt * 3);
+      probe.scale.setScalar(worldPerPx(probe.position) * probePx / 3.2);
+
+      if (mode === 'aim' && !drag && settled) {
+        const [hx, hy] = screenOf(probe.position);
+        hint.style.left = `${hx}px`; hint.style.top = `${hy}px`;
+        hint.hidden = false;
+      } else hint.hidden = true;
+
+      puffT += dt;
+      puff.material.opacity = Math.max(0, 1 - puffT / 0.7);
+      puff.scale.setScalar(worldPerPx(puff.position) * (40 + puffT * 260));
     },
     cleanup() {
       canvas.removeEventListener('pointerdown', down, true);

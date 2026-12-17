@@ -76,5 +76,6 @@ export function buildGlobe(sunDir = new THREE.Vector3(-0.85, 0.3, 0.45).normaliz
   return {
     group, surface, clouds,
     update(dt) { surface.rotation.y += dt * 0.01; clouds.rotation.y += dt * 0.013; },
+    setSun(dir) { for (const m of [surface, clouds, halo]) m.material.uniforms.sun.value.copy(dir).normalize(); },
   };
 }

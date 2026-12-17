@@ -54,6 +54,7 @@ const gradePass = new ShaderPass({
 composer.addPass(gradePass);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
+if (import.meta.env.DEV) window.__three = { camera, controls };
 controls.enableDamping = true;
 
 let current = null;
