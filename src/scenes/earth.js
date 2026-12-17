@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { stars, anchor, NOISE } from './common.js';
+import { buildGround, heightAt } from './ground.js';
 
 // Radii as a fraction of Earth's radius (PREM boundaries). The crust is drawn thicker than it is.
 const IC = 1221 / 6371, OC = 3480 / 6371, LM = 1 - 660 / 6371, CR = 0.985;
@@ -123,8 +124,10 @@ const interiorMaterial = () => new THREE.ShaderMaterial({
     }`,
 });
 
-export function buildEarth({ scene, ui, label }) {
-  stars(scene, 2500, 300);
+export function buildEarth({ scene, ui, label, camera, controls }) {
+  const space = new THREE.Group();
+  scene.add(space);
+  stars(space, 2500, 300);
   const loader = new THREE.TextureLoader();
   const tex = (name, srgb = true) => {
     const t = loader.load(`./textures/${name}`);
@@ -140,7 +143,7 @@ export function buildEarth({ scene, ui, label }) {
   const planes = [planeA, planeB];
 
   const earth = new THREE.Group();
-  scene.add(earth);
+  space.add(earth);
   const surface = new THREE.Mesh(new THREE.SphereGeometry(1, 192, 128), surfaceMaterial(maps, planes));
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(1.008, 128, 96), cloudMaterial(maps.clouds, planes));
   for (const m of [surface.material, clouds.material]) m.clipIntersection = true;
@@ -173,28 +176,119 @@ export function buildEarth({ scene, ui, label }) {
     tags.visible = a > 1.2;
   };
 
-  ui.button('Cut it open', () => {
+  const modeButtons = [];
+  modeButtons.push(ui.button('Cut it open', () => {
     target = Math.PI / 2; blobTarget = 0;
-    ui.say('Whoa. That’s what’s under your feet.', 'Tap any layer and I’ll tell you about it. You can drag to spin the planet too.');
-    ui.show('Layers', 'Tap a layer to read about it. Drag to turn the planet.'); }, 'mode');
-  ui.button('Whole planet', () => {
+    ui.say('Whoa. That’s what’s under your feet.', 'Notice the mantle: glowing hot, but solid rock, not lava. The only big liquid layer is the outer core, and it’s liquid metal.', 'Tap any layer and I’ll tell you about it. You can drag to spin the planet too.');
+    ui.show('Layers', 'Tap a layer to read about it. Drag to turn the planet.'); }, 'mode'));
+  modeButtons.push(ui.button('Whole planet', () => {
     target = 0; blobTarget = 0;
     ui.say('All sealed up again. From out here you’d never guess there’s a ball of liquid metal inside.');
-    ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.'); }, 'mode');
-  ui.button('The two blobs', () => {
+    ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.'); }, 'mode'));
+  modeButtons.push(ui.button('The two blobs', () => {
     target = Math.PI / 2; blobTarget = 1;
     ui.say('See the purple domes sitting on the core? Each one is bigger than a continent.', 'Scientists found them years ago, and they still argue about what they are. This is one of my favourite mysteries.');
     ui.show('Two continent-sized blobs', 'Under Africa and under the Pacific, two huge regions sit on top of the core, up to about 1,000 km tall. Earthquake waves slow down when they pass through them, so they must be hotter, denser or made of different rock.',
       'Nobody knows what they are. Leftover ocean crust that sank over billions of years? Remains of an early ocean of magma? Even buried pieces of the planet that hit Earth and made the Moon?',
       'Their shapes here are illustrative.');
-  }, 'mode');
-  ui.show('The surface', 'Everything below this thin skin of rock and air we have only seen indirectly.');
+  }, 'mode'));
   setWedge(0);
-  ui.say('Hi! I’m Jubo, and I’ll be your guide.', 'We’re starting with the one planet you can actually stand on.', 'The deepest hole anyone has ever dug goes about 12 km down. That’s not even 1% of the way to the centre.', 'So how do we know what’s inside? Tap “Cut it open” and I’ll show you.');
+
+  // --- Opening: standing in a field, then flying up to see the whole planet. ---
+  const groundSun = new THREE.Vector3(-1, 0.2, -0.35).normalize();
+  const ground = buildGround(groundSun);
+  scene.add(ground.group);
+  const fade = Object.assign(document.createElement('div'), { style: 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none' });
+  document.getElementById('labels').append(fade);
+
+  const bloom = { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.32 };
+  const eye = new THREE.Vector3(0, heightAt(0, 0) + 1.7, 0);
+  const spaceView = new THREE.Vector3(1.7, 1.1, 2.9);
+  let stage = 'ground', flight = 0;
+  const look = (pitch) => controls.target.copy(camera.position).add(new THREE.Vector3(0, Math.sin(pitch) * 0.1, -Math.cos(pitch) * 0.1));
+  const setLens = (near, far) => { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); };
+
+  function toGround() {
+    stage = 'ground';
+    space.visible = false;
+    ground.group.visible = true;
+    setLens(0.05, 40000);
+    camera.position.copy(eye);
+    look(-0.1);
+    // Dragging looks around instead of orbiting.
+    Object.assign(controls, { enableZoom: false, enablePan: false, rotateSpeed: -0.35, minPolarAngle: 1.2, maxPolarAngle: 2.05 });
+    Object.assign(bloom, { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.32 });
+    scene.fog = new THREE.FogExp2(0x9fb2c8, 0.00022);
+    modeButtons.forEach((b) => { b.hidden = true; });
+    skip.hidden = false;
+    ui.show('On the ground', 'Drag to look around.');
+  }
+
+  function arrive() {
+    ground.group.visible = false;
+    scene.fog = null;
+    space.visible = true;
+    setLens(0.01, 2000);
+    controls.target.set(0, 0, 0);
+    Object.assign(controls, { enabled: true, enableZoom: true, enablePan: true, rotateSpeed: 1, minPolarAngle: 0, maxPolarAngle: Math.PI });
+    Object.assign(bloom, { strength: 0.5, radius: 0.35, threshold: 0.8, exposure: 1 });
+    modeButtons.forEach((b) => { b.hidden = false; });
+    skip.hidden = true;
+  }
+
+  function fly() {
+    if (stage !== 'ground') return;
+    stage = 'flying';
+    flight = 0;
+    controls.enabled = false;
+    ui.say('Hold on!');
+    ui.show('Going up', 'Leaving the ground.');
+  }
+
+  const skip = ui.button('Skip to space', () => { fly(); flight = 3.6; }, 'intro');
+
+  const ask = (reply) => {
+    ui.say(reply,
+      'Here’s the wild part: the deepest hole anyone has ever dug goes about 12 km down. That’s not even 1% of the way to the centre.',
+      { text: 'So how could we possibly know what’s down there? Let’s get some altitude and look at the whole thing.', choices: [{ label: 'Take me up ↑', pick: fly }] });
+  };
+
+  toGround();
+  ui.say('Hey, I’m Jubo. Welcome to the ground floor.',
+    'Look around. Grass, dirt, sky, the Sun getting low. Pretty normal, right?',
+    'The ground feels completely still. It isn’t. You’re spinning along with the planet at up to 1,670 km/h, faster than a jet airliner.',
+    'And it looks flat as far as you can see. It isn’t that either. It curves away, just too gently to notice from down here.',
+    { text: 'Okay, a question. If you started digging right here and never stopped, what do you think you’d hit?', choices: [
+      { label: 'Rock all the way down', pick: () => ask('Good guess, and partly right! It’s rock for thousands of kilometres. Keep going, though, and you hit something much stranger.') },
+      { label: 'Lava', pick: () => ask('That’s what most people guess! There’s molten rock in a few places near the surface, but most of the deep Earth is actually solid. The surprise is further down.') },
+      { label: 'No idea', pick: () => ask('Honest answer. Nobody really knew for a long time either.') },
+    ] });
 
   return {
-    bloom: { strength: 0.5, radius: 0.35, threshold: 0.8 },
+    bloom,
     update(dt, time) {
+      ground.update(time);
+      if (stage === 'flying') {
+        flight += dt;
+        if (flight < 3.6) {
+          const k = flight / 3.6, e = k * k * (3 - 2 * k);
+          camera.position.set(0, heightAt(0, 0) + 1.7 * (3000 / 1.7) ** e, 0);
+          look(-0.1 - 1.15 * e);
+          fade.style.opacity = Math.max(0, (k - 0.7) / 0.3);
+        } else {
+          if (space.visible === false) arrive();
+          const k = Math.min(1, (flight - 3.6) / 2.6), e = 1 - (1 - k) ** 3;
+          camera.position.copy(spaceView).setLength(1.22 + (spaceView.length() - 1.22) * e);
+          fade.style.opacity = Math.max(0, 1 - k * 2.5);
+          if (k >= 1) {
+            stage = 'globe';
+            ui.say('There it is. Home.',
+              'That field you were just standing in is down there somewhere. So is everyone you’ve ever met. All of it lives on this thin outer skin.',
+              { text: 'Remember my question about digging? Let’s find out.', choices: [{ label: 'Cut it open', pick: () => modeButtons[0].click() }] });
+            ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.');
+          }
+        }
+      }
       angle += (target - angle) * Math.min(1, dt * 3.5);
       setWedge(angle);
       inside.uniforms.time.value = time;

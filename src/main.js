@@ -95,6 +95,7 @@ async function open(chapter) {
   scene.add(sun);
   camera.position.set(...(chapter.camera ?? [0, 0, 4]));
   controls.target.set(0, 0, 0);
+  Object.assign(controls, { enableZoom: true, enablePan: true, enableRotate: true, minPolarAngle: 0, maxPolarAngle: Math.PI, rotateSpeed: 1 });
 
   const labels = [];
   const label = (text, object) => {
@@ -148,6 +149,7 @@ renderer.setAnimationLoop((now) => {
   current.update?.(dt, clock.getElapsed());
   if (current.bloom) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = current.bloom.exposure ?? 1;
     renderPass.scene = current.scene;
     renderPass.camera = camera;
     Object.assign(bloomPass, current.bloom);

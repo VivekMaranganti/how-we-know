@@ -32,6 +32,9 @@ const STYLE = `
 #jubo .jb-bubble{position:relative;margin-bottom:58px;background:#f4f7ff;color:#141a2e;border-radius:16px;padding:11px 14px 12px;font-size:15px;line-height:1.45;cursor:pointer;pointer-events:auto;box-shadow:0 8px 24px #0008;min-height:44px}
 #jubo .jb-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;border:8px solid transparent;border-right-color:#f4f7ff;border-left:0}
 #jubo .jb-name{display:block;font-size:12px;font-weight:700;color:#ff8a3d;margin-bottom:2px}
+#jubo .jb-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#jubo .jb-choices:empty{display:none}
+#jubo .jb-choices button{background:#141a2e;color:#f4f7ff;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
+#jubo .jb-choices button:hover,#jubo .jb-choices button:focus-visible{background:#ff8a3d;outline:none}
 #jubo .jb-next{display:block;text-align:right;font-size:12px;color:#5a6783;margin-top:4px}
 #jubo .jb-eyes{transform-origin:60px 47px;animation:jb-blink 4.5s infinite}
 #jubo .jb-bulb,#jubo .jb-chest{animation:jb-pulse 1.6s ease-in-out infinite}
@@ -54,23 +57,34 @@ export function createGuide(container) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
   const root = Object.assign(document.createElement('div'), { id: 'jubo', hidden: true });
   root.innerHTML = `<div class="jb-bot" role="button" tabindex="0" aria-label="Jubo, your guide">${SPRITE}</div>
-    <div class="jb-bubble" role="status" aria-live="polite"><span class="jb-name">Jubo</span><span class="jb-text"></span><span class="jb-next"></span></div>`;
+    <div class="jb-bubble" role="status" aria-live="polite"><span class="jb-name">Jubo</span><span class="jb-text"></span><span class="jb-choices"></span><span class="jb-next"></span></div>`;
   container.append(root);
-  const text = root.querySelector('.jb-text'), next = root.querySelector('.jb-next');
+  const text = root.querySelector('.jb-text'), next = root.querySelector('.jb-next'), choices = root.querySelector('.jb-choices');
 
   let lines = [], index = 0, shown = 0, timer = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // A line is a string, or { text, choices: [{ label, pick }] }.
+  const lineText = (i) => (typeof lines[i] === 'string' ? lines[i] : lines[i]?.text ?? '');
   function render() {
-    const line = lines[index] ?? '';
+    const line = lineText(index), item = lines[index];
     text.textContent = line.slice(0, shown);
     const typing = shown < line.length;
     root.classList.toggle('talking', typing);
-    next.textContent = typing ? '' : index < lines.length - 1 ? 'Tap for more ›' : '';
+    const options = !typing && item?.choices ? item.choices : [];
+    if (choices.childElementCount !== options.length) {
+      choices.replaceChildren(...options.map((c) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: c.label });
+        b.onclick = (e) => { e.stopPropagation(); c.pick(); };
+        return b;
+      }));
+    }
+    next.textContent = typing || options.length ? '' : index < lines.length - 1 ? 'Tap for more ›' : '';
   }
   function type() {
     clearInterval(timer);
-    const line = lines[index] ?? '';
+    choices.replaceChildren();
+    const line = lineText(index);
     shown = reduced ? line.length : 0;
     render();
     timer = setInterval(() => {
@@ -80,8 +94,9 @@ export function createGuide(container) {
     }, 35);
   }
   function advance() {
-    const line = lines[index] ?? '';
+    const line = lineText(index);
     if (shown < line.length) { clearInterval(timer); shown = line.length; render(); return; }
+    if (lines[index]?.choices) return;
     if (index < lines.length - 1) { index++; type(); }
   }
   root.querySelector('.jb-bubble').onclick = advance;
