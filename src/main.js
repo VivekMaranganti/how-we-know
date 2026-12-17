@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CHAPTERS } from './chapters.js';
 
 const view = document.getElementById('view');
@@ -10,6 +14,14 @@ const labelLayer = document.getElementById('labels');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 view.prepend(renderer.domElement);
+renderer.localClippingEnabled = true;
+// Scenes that ask for bloom render through a composer with filmic tone mapping.
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(new THREE.Scene(), null);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.9);
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
 const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -90,10 +102,10 @@ async function open(chapter) {
   camera.near = 0.01;
   camera.far = 2000;
   camera.updateProjectionMatrix();
-  const { update, pick } = build({ scene, ui, label, camera, controls });
+  const { update, pick, bloom } = build({ scene, ui, label, camera, controls });
 
   current = {
-    scene, labels, update, pick,
+    scene, labels, update, pick, bloom,
     dispose() {
       scene.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose()); });
     },
@@ -114,6 +126,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 function resize() {
   const { clientWidth: w, clientHeight: h } = view;
   renderer.setSize(w, h);
+  composer.setSize(w, h);
   camera.aspect = w / h;
   // Keep the whole model in frame on tall screens.
   camera.zoom = Math.min(1, camera.aspect);
@@ -129,7 +142,16 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   if (!current) return;
   current.update?.(dt, clock.getElapsed());
-  renderer.render(current.scene, camera);
+  if (current.bloom) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderPass.scene = current.scene;
+    renderPass.camera = camera;
+    Object.assign(bloomPass, current.bloom);
+    composer.render();
+  } else {
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.render(current.scene, camera);
+  }
   for (const { node, object } of current.labels) {
     // Labels whose object was removed from the scene stay hidden.
     let root = object, shown = object.visible;

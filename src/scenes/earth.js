@@ -1,65 +1,210 @@
 import * as THREE from 'three';
-import { cutaway, stars, anchor } from './common.js';
+import { stars, anchor, NOISE } from './common.js';
+
+// Radii as a fraction of Earth's radius (PREM boundaries). The crust is drawn thicker than it is.
+const IC = 1221 / 6371, OC = 3480 / 6371, LM = 1 - 660 / 6371, CR = 0.985;
 
 const LAYERS = [
-  { name: 'Crust', r: 1, color: 0x3f6f52, text: 'Solid rock, 5 to 70 km thick. Thin under oceans, thick under mountains. The thickness is exaggerated here.' },
-  { name: 'Mantle', r: 0.975, color: 0xa8462b, text: 'Solid rock that creeps over millions of years, down to 2,891 km. It is not a sea of lava.' },
-  { name: 'Outer core', r: 0.546, color: 0xe8962e, glow: 0.45, text: 'Liquid iron and nickel, 2,891 to 5,150 km. Its motion generates the magnetic field.' },
-  { name: 'Inner core', r: 0.192, color: 0xffe08a, glow: 0.7, text: 'Solid iron, about 1,220 km in radius. Roughly as hot as the surface of the Sun, but squeezed too hard to melt.' },
+  { name: 'Crust', to: 1, text: 'Solid rock, 5 to 70 km thick: thin under oceans, thick under mountains. Drawn thicker here than it really is.' },
+  { name: 'Upper mantle', to: CR, text: 'Rock down to 660 km. Hot enough to flow very slowly, about as fast as your fingernails grow. The tectonic plates ride on top of it.' },
+  { name: 'Lower mantle', to: LM, text: 'Solid rock down to 2,891 km, squeezed into denser minerals. It still churns over millions of years: hot plumes rise, cold slabs of old seafloor sink.' },
+  { name: 'Outer core', to: OC, text: 'Liquid iron and nickel, 2,891 to 5,150 km down, around 4,000 to 5,000 °C. It swirls, and that moving metal generates Earth’s magnetic field.' },
+  { name: 'Inner core', to: IC, text: 'A solid iron ball 2,440 km across, roughly as hot as the surface of the Sun. It stays solid only because the pressure is so enormous.' },
 ];
+const layerAt = (r) => LAYERS.findLast((l) => r <= l.to + 1e-6) ?? LAYERS[0];
+
+// Lit surface: day map, city lights on the night side, shiny oceans and a blue rim.
+const surfaceMaterial = (maps, planes) => new THREE.ShaderMaterial({
+  clipping: true, clippingPlanes: planes,
+  uniforms: { day: { value: maps.day }, night: { value: maps.night }, spec: { value: maps.spec }, sun: { value: new THREE.Vector3() } },
+  vertexShader: /* glsl */`
+    #include <clipping_planes_pars_vertex>
+    varying vec2 vUv; varying vec3 vN, vV;
+    void main(){
+      vUv = uv;
+      vec4 wp = modelMatrix * vec4(position, 1.);
+      vN = normalize(mat3(modelMatrix) * normal);
+      vV = normalize(cameraPosition - wp.xyz);
+      vec4 mvPosition = viewMatrix * wp;
+      #include <clipping_planes_vertex>
+      gl_Position = projectionMatrix * mvPosition;
+    }`,
+  fragmentShader: /* glsl */`
+    #include <clipping_planes_pars_fragment>
+    uniform sampler2D day, night, spec; uniform vec3 sun;
+    varying vec2 vUv; varying vec3 vN, vV;
+    void main(){
+      #include <clipping_planes_fragment>
+      vec3 n = normalize(vN), v = normalize(vV);
+      float d = dot(n, sun), lit = smoothstep(-.12, .25, d);
+      vec3 base = texture2D(day, vUv).rgb;
+      vec3 col = base * (max(d, 0.) * 1.15 + .01);
+      col += texture2D(night, vUv).rgb * vec3(1., .72, .4) * (1. - lit) * 1.6;
+      col += texture2D(spec, vUv).r * pow(max(dot(n, normalize(sun + v)), 0.), 70.) * .3 * lit;
+      col += vec3(.2, .45, 1.) * pow(1. - max(dot(n, v), 0.), 3.) * .8 * smoothstep(-.2, .6, d);
+      gl_FragColor = vec4(col, 1.);
+    }`,
+});
+
+const cloudMaterial = (map, planes) => new THREE.ShaderMaterial({
+  clipping: true, clippingPlanes: planes, transparent: true, depthWrite: false,
+  uniforms: { map: { value: map }, sun: { value: new THREE.Vector3() } },
+  vertexShader: /* glsl */`
+    #include <clipping_planes_pars_vertex>
+    varying vec2 vUv; varying vec3 vN;
+    void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal);
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+      #include <clipping_planes_vertex>
+      gl_Position = projectionMatrix * mvPosition; }`,
+  fragmentShader: /* glsl */`
+    #include <clipping_planes_pars_fragment>
+    uniform sampler2D map; uniform vec3 sun; varying vec2 vUv; varying vec3 vN;
+    void main(){
+      #include <clipping_planes_fragment>
+      float a = texture2D(map, vUv).r, d = dot(normalize(vN), sun);
+      gl_FragColor = vec4(vec3(1.) * (max(d, 0.) * 1.3 + .02), a * .9);
+    }`,
+});
+
+const haloMaterial = () => new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { sun: { value: new THREE.Vector3() } },
+  vertexShader: 'varying vec3 vN, vW; void main(){ vN = normalize(normalMatrix * normal); vW = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: /* glsl */`
+    uniform vec3 sun; varying vec3 vN, vW;
+    void main(){
+      float i = pow(max(.58 + dot(vN, vec3(0., 0., 1.)), 0.), 6.);
+      gl_FragColor = vec4(vec3(.3, .6, 1.) * i * 1.1 * smoothstep(-.5, .5, dot(vW, sun)), 1.);
+    }`,
+});
+
+// The two cut faces: rock, churning mantle, swirling liquid metal and a glowing inner core.
+const interiorMaterial = () => new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: { time: { value: 0 }, blobs: { value: 0 } },
+  vertexShader: 'varying vec3 p; void main(){ p = (modelMatrix * vec4(position,1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p,1.); }',
+  fragmentShader: NOISE + /* glsl */`
+    uniform float time, blobs; varying vec3 p;
+    const float IC = ${IC.toFixed(4)}, OC = ${OC.toFixed(4)}, LM = ${LM.toFixed(4)}, CR = ${CR.toFixed(4)};
+    float edge(float r, float b){ return 1. - smoothstep(0., .005, abs(r - b)); }
+    // Large low-velocity provinces: domes on the core-mantle boundary.
+    float dome(vec3 q, vec3 dir, float width){
+      float a = acos(clamp(dot(normalize(q), dir), -1., 1.));
+      float h = .17 * (1. - pow(a / width, 2.)) + .02 * (fbm(q * 9.) - .5);
+      return step(OC, length(q)) * step(length(q) - OC, h);
+    }
+    void main(){
+      float r = length(p);
+      vec3 c;
+      if (r < IC) {
+        float n = smoothstep(.3, .75, fbm(p * 26. + time * .02));
+        c = mix(vec3(.85, .55, .2), vec3(1.25, .95, .55), n) * (1.05 - r / IC * .2);
+      } else if (r < OC) {
+        vec3 w = p * 4.; w += vec3(fbm(w + time * .1), fbm(w + 3.1 - time * .08), fbm(w + 7.3)) * 2.2;
+        float n = smoothstep(.25, .8, fbm(w * 1.6 + time * .03)), t = (r - IC) / (OC - IC);
+        c = mix(vec3(.95, .42, .08), vec3(.5, .12, .02), t) * (.35 + 1.1 * n);
+      } else if (r < LM) {
+        float t = (r - OC) / (LM - OC);
+        // Plumes: noise stretched along the radius, so features rise and sink.
+        vec3 dir = normalize(p);
+        float n = fbm(dir * 6. + (r * 1.6 - time * .02) + fbm(dir * 3. + r * 2.) * .8);
+        float heat = clamp((1. - t) * .9 + (n - .5) * 1.4, 0., 1.);
+        c = mix(vec3(.06, .012, .006), vec3(.42, .08, .015), heat * heat);
+        float lv = max(dome(p, normalize(vec3(1., -.45, 0.)), .5), dome(p, normalize(vec3(0., .35, 1.)), .45));
+        c = mix(c, vec3(.22, .06, .38) * (.6 + .8 * n), lv * blobs * .9);
+      } else if (r < CR) {
+        float t = (r - LM) / (CR - LM);
+        c = mix(vec3(.09, .022, .01), vec3(.05, .018, .01), t) * (.7 + .6 * fbm(p * 16.));
+      } else {
+        c = mix(vec3(.05, .045, .04), vec3(.13, .11, .09), fbm(p * 60.));
+      }
+      c += vec3(1., .7, .4) * .15 * (edge(r, IC) + edge(r, OC) + edge(r, LM) * .6 + edge(r, CR) * .5);
+      gl_FragColor = vec4(c * (.75 + .25 * smoothstep(1., .9, r)), 1.);
+    }`,
+});
 
 export function buildEarth({ scene, ui, label }) {
-  stars(scene);
-  const earth = cutaway(LAYERS);
+  stars(scene, 2500, 300);
+  const loader = new THREE.TextureLoader();
+  const tex = (name, srgb = true) => {
+    const t = loader.load(`./textures/${name}`);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  const maps = { day: tex('earth_day.jpg'), night: tex('earth_night.jpg'), spec: tex('earth_specular.jpg', false), clouds: tex('earth_clouds.jpg', false) };
+
+  // A wedge opens between azimuth 0 (+x) and `angle` (toward +z). Clipping removes the region inside both planes.
+  const planeA = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+  const planeB = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const planes = [planeA, planeB];
+
+  const earth = new THREE.Group();
   scene.add(earth);
-  const at = (r, y) => anchor(earth, r * 0.7, y, 0.01);
-  label('Crust', anchor(earth, 0, 1.05, 0));
-  label('Mantle', at(0.95, 0.5));
-  label('Outer core', at(0.5, 0.22));
-  label('Inner core', anchor(earth, 0.08, 0, 0.1));
+  const surface = new THREE.Mesh(new THREE.SphereGeometry(1, 192, 128), surfaceMaterial(maps, planes));
+  const clouds = new THREE.Mesh(new THREE.SphereGeometry(1.008, 128, 96), cloudMaterial(maps.clouds, planes));
+  for (const m of [surface.material, clouds.material]) m.clipIntersection = true;
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(1.06, 96, 64), haloMaterial());
+  earth.add(surface, clouds, halo);
 
-  // The two large low-velocity provinces: schematic lumps on the core-mantle boundary.
-  const blobs = new THREE.Group();
-  for (const dir of [[-1, -0.1, 0.25], [1, 0.05, -0.25]]) {
-    const geo = new THREE.IcosahedronGeometry(1, 5);
-    const p = geo.attributes.position, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const k = 1 + 0.18 * Math.sin(v.x * 7) * Math.sin(v.y * 5 + 1) * Math.sin(v.z * 6 + 2);
-      p.setXYZ(i, v.x * k * 0.27, v.y * k * 0.2, v.z * k * 0.14);
-    }
-    geo.computeVertexNormals();
-    const blob = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x8b5cf6, emissive: 0x5b2bd0 }));
-    blob.position.set(...dir).normalize().multiplyScalar(0.64);
-    blob.lookAt(0, 0, 0);
-    blobs.add(blob);
-  }
-  blobs.visible = false;
-  earth.add(blobs);
+  const inside = interiorMaterial();
+  const half = new THREE.CircleGeometry(1, 192, -Math.PI / 2, Math.PI);
+  const faceA = new THREE.Mesh(half, inside), faceB = new THREE.Mesh(half, inside);
+  earth.add(faceA, faceB);
 
-  ui.button('Layers', () => { setMantle(false); ui.show('Layers', 'Tap a layer to read about it.'); }).ariaPressed = 'true';
+  const sun = new THREE.Vector3(-0.85, 0.3, 0.45).normalize();
+  for (const m of [surface, clouds, halo]) m.material.uniforms.sun.value.copy(sun);
+
+  const tags = new THREE.Group();
+  earth.add(tags);
+  const mid = (a, b) => (a + b) / 2;
+  const tag = (text, r, a) => label(text, anchor(tags, r * Math.cos(a), r * Math.sin(a), 0.01));
+  tag('Inner core', IC * 0.55, -1.25);
+  tag('Outer core', mid(IC, OC), 1.05);
+  tag('Lower mantle', mid(OC, LM) + 0.03, -0.35);
+  tag('Upper mantle', 0.945, 0.95);
+  tag('Crust', 1.06, 1.25);
+
+  let angle = 0, target = 0, blobTarget = 0;
+  const setWedge = (a) => {
+    planeB.normal.set(-Math.sin(a), 0, Math.cos(a));
+    faceB.rotation.y = -a;
+    faceA.visible = faceB.visible = a > 0.01;
+    tags.visible = a > 1.2;
+  };
+
+  ui.button('Cut it open', () => { target = Math.PI / 2; blobTarget = 0; ui.show('Layers', 'Tap a layer to read about it. Drag to turn the planet.'); }, 'mode');
+  ui.button('Whole planet', () => { target = 0; blobTarget = 0; ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.'); }, 'mode');
   ui.button('The two blobs', () => {
-    setMantle(true);
-    ui.show('Large low-velocity provinces', 'Two continent-sized regions, under Africa and the Pacific, where shear waves slow down.',
-      'Leading ideas: piles of sunken ocean crust, leftovers of an early magma ocean, or even pieces of the body that hit Earth and made the Moon. Shapes here are schematic.');
-  });
-  function setMantle(ghost) {
-    blobs.visible = ghost;
-    earth.traverse((o) => {
-      const name = o.userData.layer?.name;
-      if (name === 'Crust' || name === 'Mantle') {
-        o.material.transparent = ghost;
-        o.material.opacity = ghost ? 0.18 : 1;
-        o.material.depthWrite = !ghost;
-      }
-    });
-  }
-  ui.show('Layers', 'Tap a layer to read about it.');
+    target = Math.PI / 2; blobTarget = 1;
+    ui.show('Two continent-sized blobs', 'Under Africa and under the Pacific, two huge regions sit on top of the core, up to about 1,000 km tall. Earthquake waves slow down when they pass through them, so they must be hotter, denser or made of different rock.',
+      'Nobody knows what they are. Leftover ocean crust that sank over billions of years? Remains of an early ocean of magma? Even buried pieces of the planet that hit Earth and made the Moon?',
+      'Their shapes here are illustrative.');
+  }, 'mode');
+  ui.show('The surface', 'Everything below this thin skin of rock and air we have only seen indirectly.');
+  let wait = 1.2;
+  setWedge(0);
 
   return {
+    bloom: { strength: 0.5, radius: 0.35, threshold: 0.8 },
+    update(dt, time) {
+      if (wait > 0 && (wait -= dt) <= 0 && target === 0) {
+        ui.controlsBox.querySelector('button').click();
+      }
+      angle += (target - angle) * Math.min(1, dt * 3.5);
+      setWedge(angle);
+      inside.uniforms.time.value = time;
+      inside.uniforms.blobs.value += (blobTarget - inside.uniforms.blobs.value) * Math.min(1, dt * 3);
+      surface.rotation.y += dt * 0.02;
+      clouds.rotation.y += dt * 0.026;
+    },
     pick(ray) {
-      const hit = ray.intersectObject(earth).find((h) => h.object.userData.layer && h.object.visible);
-      if (hit) ui.show(hit.object.userData.layer.name, hit.object.userData.layer.text);
+      const hit = ray.intersectObjects([faceA, faceB])[0];
+      if (!hit) return;
+      const r = hit.point.length();
+      if (inside.uniforms.blobs.value > 0.5 && r > OC && r < OC + 0.18) return;
+      const layer = layerAt(r);
+      ui.show(layer.name, layer.text);
     },
   };
 }

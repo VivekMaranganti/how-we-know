@@ -3,6 +3,7 @@
 ## Sources by chapter
 
 **Earth and seismic waves**
+- Surface, night-lights, ocean and cloud textures: from the three.js examples (github.com/mrdoob/three.js, examples/textures/planets), derived from NASA imagery.
 - Dziewonski and Anderson (1981), Preliminary Reference Earth Model (PREM): seismic velocities.
 - Large low-velocity provinces: Nature Communications Earth & Environment (2025), doi:10.1038/s43247-025-02700-8.
 
