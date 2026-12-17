@@ -29,13 +29,13 @@ const STYLE = `
 #jubo[hidden]{display:none}
 #jubo .jb-bot{width:92px;flex:none;cursor:pointer;pointer-events:auto;animation:jb-float 3s ease-in-out infinite;filter:drop-shadow(0 6px 14px #000a)}
 #jubo .jb-bot svg{width:100%;display:block;overflow:visible}
-#jubo .jb-bubble{position:relative;margin-bottom:58px;background:#f4f7ff;color:#141a2e;border-radius:16px;padding:11px 14px 12px;font-size:15px;line-height:1.45;cursor:pointer;pointer-events:auto;box-shadow:0 8px 24px #0008;min-height:44px}
-#jubo .jb-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;border:8px solid transparent;border-right-color:#f4f7ff;border-left:0}
-#jubo .jb-name{display:block;font-size:12px;font-weight:700;color:#ff8a3d;margin-bottom:2px}
+#jubo .jb-bubble{position:relative;margin-bottom:58px;background:rgba(10,16,32,.55);-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%);color:#eaf6ff;border:1px solid rgba(111,240,255,.42);border-radius:16px;padding:11px 14px 12px;font-size:15px;line-height:1.45;cursor:pointer;pointer-events:auto;box-shadow:0 0 18px rgba(111,240,255,.2),inset 0 0 16px rgba(111,240,255,.07);text-shadow:0 1px 2px rgba(0,0,0,.5);min-height:44px}
+#jubo .jb-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;width:12px;height:12px;background:rgba(10,16,32,.55);border-left:1px solid rgba(111,240,255,.42);border-bottom:1px solid rgba(111,240,255,.42);transform:rotate(45deg);clip-path:polygon(0 0,0 100%,100% 100%)}
+#jubo .jb-name{display:block;font-size:12px;font-weight:700;color:#6ff0ff;margin-bottom:2px;letter-spacing:.02em}
 #jubo .jb-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#jubo .jb-choices:empty{display:none}
-#jubo .jb-choices button{background:#141a2e;color:#f4f7ff;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
-#jubo .jb-choices button:hover,#jubo .jb-choices button:focus-visible{background:#ff8a3d;outline:none}
-#jubo .jb-next{display:block;text-align:right;font-size:12px;color:#5a6783;margin-top:4px}
+#jubo .jb-choices button{background:rgba(111,240,255,.08);color:#eaf6ff;border:1px solid rgba(111,240,255,.5);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
+#jubo .jb-choices button:hover,#jubo .jb-choices button:focus-visible{background:rgba(111,240,255,.22);box-shadow:0 0 12px rgba(111,240,255,.35);outline:none}
+#jubo .jb-next{display:block;text-align:right;font-size:12px;color:rgba(234,246,255,.55);margin-top:4px}
 #jubo .jb-eyes{transform-origin:60px 47px;animation:jb-blink 4.5s infinite}
 #jubo .jb-bulb,#jubo .jb-chest{animation:jb-pulse 1.6s ease-in-out infinite}
 #jubo .jb-bulb-glow{animation:jb-pulse 1.6s ease-in-out infinite;transform-origin:60px 7px}
