@@ -5,11 +5,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CHAPTERS } from './chapters.js';
+import { createGuide } from './guide.js';
 
 const view = document.getElementById('view');
 const panel = document.getElementById('panel');
 const nav = document.getElementById('nav');
 const labelLayer = document.getElementById('labels');
+const guide = createGuide(view);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -75,6 +77,8 @@ async function open(chapter) {
   for (const b of nav.children) b.ariaPressed = String(b.textContent === chapter.name);
 
   const ui = makeUi();
+  ui.say = guide.say;
+  guide.hide();
   panel.replaceChildren(
     el('h1', { textContent: chapter.title }),
     el('h2', { textContent: "What's there" }), el('p', { textContent: chapter.what }),

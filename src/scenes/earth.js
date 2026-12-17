@@ -5,11 +5,11 @@ import { stars, anchor, NOISE } from './common.js';
 const IC = 1221 / 6371, OC = 3480 / 6371, LM = 1 - 660 / 6371, CR = 0.985;
 
 const LAYERS = [
-  { name: 'Crust', to: 1, text: 'Solid rock, 5 to 70 km thick: thin under oceans, thick under mountains. Drawn thicker here than it really is.' },
-  { name: 'Upper mantle', to: CR, text: 'Rock down to 660 km. Hot enough to flow very slowly, about as fast as your fingernails grow. The tectonic plates ride on top of it.' },
-  { name: 'Lower mantle', to: LM, text: 'Solid rock down to 2,891 km, squeezed into denser minerals. It still churns over millions of years: hot plumes rise, cold slabs of old seafloor sink.' },
-  { name: 'Outer core', to: OC, text: 'Liquid iron and nickel, 2,891 to 5,150 km down, around 4,000 to 5,000 °C. It swirls, and that moving metal generates Earth’s magnetic field.' },
-  { name: 'Inner core', to: IC, text: 'A solid iron ball 2,440 km across, roughly as hot as the surface of the Sun. It stays solid only because the pressure is so enormous.' },
+  { name: 'Crust', to: 1, jubo: 'The crust! If Earth were an apple, this would be thinner than the skin.',  text: 'Solid rock, 5 to 70 km thick: thin under oceans, thick under mountains. Drawn thicker here than it really is.' },
+  { name: 'Upper mantle', to: CR, jubo: 'Solid rock that still flows, just really, really slowly. The plates we live on slide around on top of it.',  text: 'Rock down to 660 km. Hot enough to flow very slowly, about as fast as your fingernails grow. The tectonic plates ride on top of it.' },
+  { name: 'Lower mantle', to: LM, jubo: 'See the glowing streaks? Those are hot plumes rising off the core over millions of years.',  text: 'Solid rock down to 2,891 km, squeezed into denser minerals. It still churns over millions of years: hot plumes rise, cold slabs of old seafloor sink.' },
+  { name: 'Outer core', to: OC, jubo: 'An ocean of liquid metal, swirling around. It’s the reason compasses point north!',  text: 'Liquid iron and nickel, 2,891 to 5,150 km down, around 4,000 to 5,000 °C. It swirls, and that moving metal generates Earth’s magnetic field.' },
+  { name: 'Inner core', to: IC, jubo: 'Hotter than the surface of the Sun, but still solid. The pressure down here is that extreme.',  text: 'A solid iron ball 2,440 km across, roughly as hot as the surface of the Sun. It stays solid only because the pressure is so enormous.' },
 ];
 const layerAt = (r) => LAYERS.findLast((l) => r <= l.to + 1e-6) ?? LAYERS[0];
 
@@ -173,24 +173,28 @@ export function buildEarth({ scene, ui, label }) {
     tags.visible = a > 1.2;
   };
 
-  ui.button('Cut it open', () => { target = Math.PI / 2; blobTarget = 0; ui.show('Layers', 'Tap a layer to read about it. Drag to turn the planet.'); }, 'mode');
-  ui.button('Whole planet', () => { target = 0; blobTarget = 0; ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.'); }, 'mode');
+  ui.button('Cut it open', () => {
+    target = Math.PI / 2; blobTarget = 0;
+    ui.say('Whoa. That’s what’s under your feet.', 'Tap any layer and I’ll tell you about it. You can drag to spin the planet too.');
+    ui.show('Layers', 'Tap a layer to read about it. Drag to turn the planet.'); }, 'mode');
+  ui.button('Whole planet', () => {
+    target = 0; blobTarget = 0;
+    ui.say('All sealed up again. From out here you’d never guess there’s a ball of liquid metal inside.');
+    ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.'); }, 'mode');
   ui.button('The two blobs', () => {
     target = Math.PI / 2; blobTarget = 1;
+    ui.say('See the purple domes sitting on the core? Each one is bigger than a continent.', 'Scientists found them years ago, and they still argue about what they are. This is one of my favourite mysteries.');
     ui.show('Two continent-sized blobs', 'Under Africa and under the Pacific, two huge regions sit on top of the core, up to about 1,000 km tall. Earthquake waves slow down when they pass through them, so they must be hotter, denser or made of different rock.',
       'Nobody knows what they are. Leftover ocean crust that sank over billions of years? Remains of an early ocean of magma? Even buried pieces of the planet that hit Earth and made the Moon?',
       'Their shapes here are illustrative.');
   }, 'mode');
   ui.show('The surface', 'Everything below this thin skin of rock and air we have only seen indirectly.');
-  let wait = 1.2;
   setWedge(0);
+  ui.say('Hi! I’m Jubo, and I’ll be your guide.', 'We’re starting with the one planet you can actually stand on.', 'The deepest hole anyone has ever dug goes about 12 km down. That’s not even 1% of the way to the centre.', 'So how do we know what’s inside? Tap “Cut it open” and I’ll show you.');
 
   return {
     bloom: { strength: 0.5, radius: 0.35, threshold: 0.8 },
     update(dt, time) {
-      if (wait > 0 && (wait -= dt) <= 0 && target === 0) {
-        ui.controlsBox.querySelector('button').click();
-      }
       angle += (target - angle) * Math.min(1, dt * 3.5);
       setWedge(angle);
       inside.uniforms.time.value = time;
@@ -205,6 +209,7 @@ export function buildEarth({ scene, ui, label }) {
       if (inside.uniforms.blobs.value > 0.5 && r > OC && r < OC + 0.18) return;
       const layer = layerAt(r);
       ui.show(layer.name, layer.text);
+      ui.say(layer.jubo);
     },
   };
 }

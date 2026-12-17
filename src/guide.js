@@ -1,0 +1,100 @@
+// Jubo, the guide: a small hovering robot with a speech bubble.
+const SPRITE = `
+<svg viewBox="0 0 120 150" aria-hidden="true">
+  <defs>
+    <radialGradient id="jb-shell" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d3e6"/></radialGradient>
+    <radialGradient id="jb-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>
+    <linearGradient id="jb-flame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff4ff"/><stop offset=".5" stop-color="#5fd0ff"/><stop offset="1" stop-color="#5fd0ff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g class="jb-flame"><path d="M50 118 Q60 150 70 118 Z" fill="url(#jb-flame)"/></g>
+  <g class="jb-arm jb-arm-l"><rect x="14" y="82" width="12" height="24" rx="6" fill="url(#jb-shell)" stroke="#8d9bb5" stroke-width="1.5"/></g>
+  <g class="jb-arm jb-arm-r"><rect x="94" y="82" width="12" height="24" rx="6" fill="url(#jb-shell)" stroke="#8d9bb5" stroke-width="1.5"/></g>
+  <ellipse cx="60" cy="96" rx="34" ry="24" fill="url(#jb-shell)" stroke="#8d9bb5" stroke-width="1.5"/>
+  <circle class="jb-chest" cx="60" cy="98" r="6" fill="#ff8a3d"/>
+  <line x1="60" y1="20" x2="60" y2="8" stroke="#8d9bb5" stroke-width="3" stroke-linecap="round"/>
+  <circle class="jb-bulb-glow" cx="60" cy="7" r="10" fill="url(#jb-glow)"/>
+  <circle class="jb-bulb" cx="60" cy="7" r="5" fill="#ffb347"/>
+  <rect x="18" y="18" width="84" height="62" rx="26" fill="url(#jb-shell)" stroke="#8d9bb5" stroke-width="1.5"/>
+  <rect x="28" y="28" width="64" height="42" rx="18" fill="#141a2e"/>
+  <g class="jb-eyes" fill="#6ff0ff">
+    <ellipse cx="46" cy="47" rx="6" ry="8"/><ellipse cx="74" cy="47" rx="6" ry="8"/>
+  </g>
+  <circle cx="48" cy="44" r="2" fill="#fff"/><circle cx="76" cy="44" r="2" fill="#fff"/>
+  <ellipse cx="36" cy="58" rx="4" ry="2.5" fill="#ff7eb0" opacity=".7"/><ellipse cx="84" cy="58" rx="4" ry="2.5" fill="#ff7eb0" opacity=".7"/>
+  <path class="jb-mouth" d="M54 59 Q60 64 66 59" stroke="#6ff0ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+</svg>`;
+
+const STYLE = `
+#jubo{position:absolute;left:14px;bottom:14px;display:flex;align-items:flex-end;gap:10px;max-width:min(440px,calc(100% - 28px));z-index:5;pointer-events:none}
+#jubo[hidden]{display:none}
+#jubo .jb-bot{width:92px;flex:none;cursor:pointer;pointer-events:auto;animation:jb-float 3s ease-in-out infinite;filter:drop-shadow(0 6px 14px #000a)}
+#jubo .jb-bot svg{width:100%;display:block;overflow:visible}
+#jubo .jb-bubble{position:relative;margin-bottom:58px;background:#f4f7ff;color:#141a2e;border-radius:16px;padding:11px 14px 12px;font-size:15px;line-height:1.45;cursor:pointer;pointer-events:auto;box-shadow:0 8px 24px #0008;min-height:44px}
+#jubo .jb-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;border:8px solid transparent;border-right-color:#f4f7ff;border-left:0}
+#jubo .jb-name{display:block;font-size:12px;font-weight:700;color:#ff8a3d;margin-bottom:2px}
+#jubo .jb-next{display:block;text-align:right;font-size:12px;color:#5a6783;margin-top:4px}
+#jubo .jb-eyes{transform-origin:60px 47px;animation:jb-blink 4.5s infinite}
+#jubo .jb-bulb,#jubo .jb-chest{animation:jb-pulse 1.6s ease-in-out infinite}
+#jubo .jb-bulb-glow{animation:jb-pulse 1.6s ease-in-out infinite;transform-origin:60px 7px}
+#jubo .jb-flame{transform-origin:60px 118px;animation:jb-flicker .18s ease-in-out infinite alternate}
+#jubo .jb-arm-l{transform-origin:20px 84px}#jubo .jb-arm-r{transform-origin:100px 84px}
+#jubo.talking .jb-mouth{animation:jb-talk .22s ease-in-out infinite alternate}
+#jubo.talking .jb-arm-r{animation:jb-wave .5s ease-in-out infinite alternate}
+@keyframes jb-float{50%{transform:translateY(-8px)}}
+@keyframes jb-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes jb-pulse{50%{opacity:.55}}
+@keyframes jb-flicker{to{transform:scaleY(.75)}}
+@keyframes jb-talk{to{d:path("M54 58 Q60 68 66 58")}}
+@keyframes jb-wave{from{transform:rotate(0)}to{transform:rotate(-35deg)}}
+@media (max-width:800px){#jubo .jb-bot{width:64px}#jubo .jb-bubble{font-size:14px;margin-bottom:40px}}
+@media (prefers-reduced-motion:reduce){#jubo *{animation:none!important}}
+`;
+
+export function createGuide(container) {
+  document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
+  const root = Object.assign(document.createElement('div'), { id: 'jubo', hidden: true });
+  root.innerHTML = `<div class="jb-bot" role="button" tabindex="0" aria-label="Jubo, your guide">${SPRITE}</div>
+    <div class="jb-bubble" role="status" aria-live="polite"><span class="jb-name">Jubo</span><span class="jb-text"></span><span class="jb-next"></span></div>`;
+  container.append(root);
+  const text = root.querySelector('.jb-text'), next = root.querySelector('.jb-next');
+
+  let lines = [], index = 0, shown = 0, timer = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function render() {
+    const line = lines[index] ?? '';
+    text.textContent = line.slice(0, shown);
+    const typing = shown < line.length;
+    root.classList.toggle('talking', typing);
+    next.textContent = typing ? '' : index < lines.length - 1 ? 'Tap for more ›' : '';
+  }
+  function type() {
+    clearInterval(timer);
+    const line = lines[index] ?? '';
+    shown = reduced ? line.length : 0;
+    render();
+    timer = setInterval(() => {
+      shown = Math.min(line.length, shown + 2);
+      render();
+      if (shown >= line.length) clearInterval(timer);
+    }, 35);
+  }
+  function advance() {
+    const line = lines[index] ?? '';
+    if (shown < line.length) { clearInterval(timer); shown = line.length; render(); return; }
+    if (index < lines.length - 1) { index++; type(); }
+  }
+  root.querySelector('.jb-bubble').onclick = advance;
+  root.querySelector('.jb-bot').onclick = advance;
+  root.querySelector('.jb-bot').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); } };
+
+  return {
+    say(...newLines) {
+      lines = newLines.flat();
+      index = 0;
+      root.hidden = lines.length === 0;
+      type();
+    },
+    hide() { clearInterval(timer); root.hidden = true; },
+  };
+}
