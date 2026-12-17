@@ -20,6 +20,7 @@ const CSS = `
 .push{position:absolute;transform:translate(-50%,-190%);padding:4px 9px;border-radius:8px;background:rgba(10,16,32,.6);border:1px solid rgba(255,176,112,.5);color:#ffd2a8;font:600 14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
 .hint{position:absolute;pointer-events:none;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid rgba(111,240,255,.8);animation:hint 1.6s ease-out infinite}
 @keyframes hint{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.6);opacity:0}}
+#view{touch-action:none}
 @media (prefers-reduced-motion:reduce){.hint{animation:none}}`;
 
 // A solid arrow lying in the orbit plane, drawn on top of everything.
@@ -98,14 +99,16 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   const earthAngle0 = 2.2;
   let earthAngle = earthAngle0;
   const earthAt = (a) => ({ x: Math.cos(a), y: Math.sin(a), vx: -Math.sin(a) * EARTH_SPEED, vy: Math.cos(a) * EARTH_SPEED });
-  const startState = () => earthAt(earthAngle + 0.065);
+  const startState = () => earthAt(earthAngle + 0.05);
 
-  let mode = 'wait', attempts = 0, showVelocity = false, s = startState(), simDays = 0, trailN = 0, passedClosest = false, lastPush = 0, puffT = 9;
-  let drag = null;
+  let mode = 'earth', attempts = 0, showVelocity = false, s = startState(), simDays = 0, trailN = 0, passedClosest = false, lastPush = 0, puffT = 9;
+  let drag = null, aimT = 0;
+  const parked = () => mode === 'earth' || mode === 'system' || mode === 'aim';
   const launchFrame = { u: new THREE.Vector3(1, 0, 0), t: new THREE.Vector3(0, 0, -1) };
 
   function reset() {
     mode = 'aim';
+    aimT = 0;
     ui.guide.hide();
     earthAngle = earthAngle0;
     s = startState();
@@ -190,15 +193,17 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
     a.set(probe.position, dirOf(vx, vy), Math.hypot(vx, vy) * KMS * w, w * 0.55);
   };
 
-  // --- Dragging from the probe sets the push. The arrow tip stays under your finger. ---
+  // --- Dragging sets the push: the arrow runs from the probe toward your finger. ---
+  // Listens on the whole view, so a drag that starts on top of Jubo's bubble still counts.
+  const view = canvas.parentElement;
   let settled = false;
   function down(e) {
-    if (mode !== 'aim' || !settled) return;
-    const [sx, sy] = screenOf(probe.position), r = rect();
-    if (Math.hypot(e.clientX - r.left - sx, e.clientY - r.top - sy) > 110) return;
+    if (mode !== 'aim' || (!settled && aimT < 1.2) || e.target.closest('button')) return;
     drag = { id: e.pointerId };
-    canvas.setPointerCapture(e.pointerId);
+    view.setPointerCapture(e.pointerId);
+    e.preventDefault();
     e.stopPropagation();
+    ui.guide.hide();
   }
   // Direction comes from where your finger points on the orbit plane; strength from how far you dragged
   // on screen, so pushing "into" the screen (toward the Sun) isn't hypersensitive.
@@ -231,34 +236,48 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
     if (push && drag0 > 28) launch(...push);
     else pushArrow.visible = resultArrow.visible = false;
   }
-  canvas.addEventListener('pointerdown', down, true);
-  canvas.addEventListener('pointermove', move);
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
+  view.addEventListener('pointerdown', down, true);
+  view.addEventListener('pointermove', move);
+  view.addEventListener('pointerup', up);
+  view.addEventListener('pointercancel', up);
 
-  ui.say('Hi, I’m Jubo.',
-    { text: 'This little probe is parked next to Earth. Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
+  // Placeholder lines. Each one moves the camera: Earth, then out to the Sun, then in to the probe.
+  ui.say({ text: 'Hi, I’m Jubo. That’s home.', on: () => { mode = 'earth'; } },
+    { text: 'And way over there, that’s the Sun.', on: () => { mode = 'system'; } },
+    { text: 'See the probe parked next to Earth? Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
       reset();
-      ui.say('Drag from the probe in the direction you want to push it. The longer the drag, the harder the push. Let go to fire.');
+      ui.say('Drag in the direction you want to push it. Longer drag, harder push. Let go to fire.');
     } }] });
 
   // --- Camera rig: each mode has a shot; the camera eases toward it. ---
   const want = { pos: new THREE.Vector3(), target: new THREE.Vector3() }, look = new THREE.Vector3();
   const tmp = { u: new THREE.Vector3(), t: new THREE.Vector3(), d: new THREE.Vector3() };
-  let snapped = false, probePx = 200;
+  let snapped = false, probePx = 16;
   function shot() {
     const P = probe.position, r = P.length();
     const u = tmp.u.copy(P).normalize(), t = tmp.t.set(s.vx, 0, -s.vy);
     if (t.lengthSq() < 1e-12) t.copy(launchFrame.t); else t.normalize();
-    if (mode === 'wait' || mode === 'aim') {
-      // Over the probe's shoulder, Earth beside it, the Sun far ahead.
-      // From above and behind: the Sun is "up" the screen, Earth off to one side, and the direction of
-      // travel runs left-right so pushing against it reads clearly.
-      want.pos.copy(P).addScaledVector(u, 0.085).addScaledVector(UP, 0.072).addScaledVector(t, 0.012);
-      // Point between the probe and the Sun so both are always in frame, whatever the screen shape.
-      const toProbe = tmp.d.copy(P).sub(want.pos).normalize(), toSun = look.copy(want.pos).negate().normalize();
-      const wp = camera.aspect < 1 ? 0.48 : 0.56;   // tall screens have room to sit the probe higher, clear of Jubo
-      want.target.copy(want.pos).addScaledVector(toProbe.multiplyScalar(wp).addScaledVector(toSun, 1 - wp).normalize(), 0.1);
+    const E = earth.group.position, uE = look.copy(E).normalize();
+    if (mode === 'earth') {
+      // Close on Earth's day side, from the Sun's direction. The probe is a speck by its edge.
+      want.pos.copy(E).addScaledVector(uE, -0.085).addScaledVector(UP, 0.025).addScaledVector(t, 0.03);
+      want.target.copy(E).addScaledVector(t, 0.012);
+    } else if (mode === 'system') {
+      // Way out: the Sun, the inner planets' orbits, and Earth on its ring.
+      want.target.copy(E).multiplyScalar(0.45);
+      tmp.d.copy(uE).multiplyScalar(0.45).addScaledVector(UP, 1).addScaledVector(t, -0.12).normalize();
+      want.pos.copy(want.target).addScaledVector(tmp.d, 2.1);
+    } else if (mode === 'aim') {
+      // Back in, above and behind the probe: Earth beside it, the Sun up ahead, the direction of travel
+      // running across the screen so pushing against it reads clearly.
+      // Wide screens have less vertical room, so the camera sits lower to keep the Sun in frame.
+      const tall = camera.aspect < 1;
+      want.pos.copy(P).addScaledVector(u, tall ? 0.1 : 0.085).addScaledVector(UP, tall ? 0.105 : 0.055).addScaledVector(t, tall ? -0.02 : -0.035);
+      // Aim between the probe, Earth and the Sun so all three stay in frame on any screen shape.
+      const c = tmp.d.copy(P).sub(want.pos).normalize().multiplyScalar(0.45);
+      c.addScaledVector(look.copy(E).sub(want.pos).normalize(), 0.25);
+      c.addScaledVector(look.copy(want.pos).negate().normalize(), 0.3);
+      want.target.copy(want.pos).addScaledVector(c.normalize(), 0.1);
     } else if (mode === 'flying') {
       // Pull back to keep both the probe and the Sun in frame; closer as it falls in.
       want.target.copy(P).multiplyScalar(0.5);
@@ -291,11 +310,12 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       earth.update(dt);
       const days = dt * DAYS_PER_SECOND;
       // Time stands still until you fire, so the target never slides away under your finger.
-      if (mode !== 'aim' && mode !== 'wait') earthAngle += days * Math.sqrt(GM);
+      if (!parked()) earthAngle += days * Math.sqrt(GM);
       world(earthAt(earthAngle), earth.group.position);
       earth.setSun(look.copy(earth.group.position).negate());
 
-      if (mode === 'wait' || mode === 'aim') {
+      if (mode === 'aim') aimT += dt;
+      if (parked()) {
         s = startState();
         world(s, probe.position);
         if (showVelocity && mode === 'aim' && !drag && settled) showArrow(velArrow, s.vx, s.vy);
@@ -323,7 +343,7 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       probe.lookAt(0, 0, 0);
 
       shot();
-      const k = snapped ? 1 - Math.exp(-dt * (mode === 'flying' ? 3 : 2)) : 1;
+      const k = snapped ? 1 - Math.exp(-dt * (mode === 'flying' ? 3 : mode === 'system' ? 1.4 : 2)) : 1;
       snapped = true;
       camera.position.lerp(want.pos, k);
       controls.target.lerp(want.target, k);
@@ -332,11 +352,14 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
 
       // Keep the probe readable: big up close, a small but real spacecraft during the flight.
       const r = rect();
-      const goalPx = mode === 'wait' || mode === 'aim' ? Math.min(r.height * 0.24, r.width * 0.38) : mode === 'arrived' ? Math.min(r.height * 0.2, r.width * 0.28) : 48;
+      // Small next to Earth: a speck from orbit, modest up close.
+      const goalPx = mode === 'aim' ? Math.min(r.height * 0.15, r.width * 0.2)
+        : mode === 'earth' || mode === 'system' ? 16
+        : mode === 'arrived' ? Math.min(r.height * 0.2, r.width * 0.28) : 44;
       probePx += (goalPx - probePx) * Math.min(1, dt * 3);
       probe.scale.setScalar(worldPerPx(probe.position) * probePx / 3.2);
 
-      if (mode === 'aim' && !drag && settled) {
+      if ((mode === 'aim' && !drag && settled) || (mode === 'system' && settled)) {
         const [hx, hy] = screenOf(probe.position);
         hint.style.left = `${hx}px`; hint.style.top = `${hy}px`;
         hint.hidden = false;
@@ -347,10 +370,10 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       puff.scale.setScalar(worldPerPx(puff.position) * (40 + puffT * 260));
     },
     cleanup() {
-      canvas.removeEventListener('pointerdown', down, true);
-      canvas.removeEventListener('pointermove', move);
-      canvas.removeEventListener('pointerup', up);
-      canvas.removeEventListener('pointercancel', up);
+      view.removeEventListener('pointerdown', down, true);
+      view.removeEventListener('pointermove', move);
+      view.removeEventListener('pointerup', up);
+      view.removeEventListener('pointercancel', up);
     },
   };
 }

@@ -66,7 +66,7 @@ export function createGuide(container) {
   let lines = [], index = 0, shown = 0, timer = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // A line is a string, or { text, choices: [{ label, pick }] }.
+  // A line is a string, or { text, choices: [{ label, pick }], on() }.
   const lineText = (i) => (typeof lines[i] === 'string' ? lines[i] : lines[i]?.text ?? '');
   function render() {
     const line = lineText(index), item = lines[index];
@@ -87,6 +87,7 @@ export function createGuide(container) {
     clearInterval(timer);
     choices.replaceChildren();
     const line = lineText(index);
+    lines[index]?.on?.();   // a line can trigger something in the scene as it appears
     shown = reduced ? line.length : 0;
     render();
     timer = setInterval(() => {
