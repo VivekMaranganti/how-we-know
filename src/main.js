@@ -78,6 +78,7 @@ async function open(chapter) {
 
   const ui = makeUi();
   ui.say = guide.say;
+  ui.guide = guide;
   guide.hide();
   panel.replaceChildren(
     el('h1', { textContent: chapter.title }),

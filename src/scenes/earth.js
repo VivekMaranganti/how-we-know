@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { stars, anchor, NOISE } from './common.js';
 import { buildGround, heightAt } from './ground.js';
+import { buildJubo } from './jubo3d.js';
 
 // Radii as a fraction of Earth's radius (PREM boundaries). The crust is drawn thicker than it is.
 const IC = 1221 / 6371, OC = 3480 / 6371, LM = 1 - 660 / 6371, CR = 0.985;
@@ -198,10 +199,17 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   const groundSun = new THREE.Vector3(-1, 0.2, -0.35).normalize();
   const ground = buildGround(groundSun);
   scene.add(ground.group);
+  // Jubo stands in the field with you, a few metres ahead and to the left.
+  const jubo = buildJubo();
+  const juboHome = new THREE.Vector3(-1.7, heightAt(-1.7, -5.5) + 1.05, -5.5);
+  jubo.root.position.copy(juboHome);
+  scene.add(jubo.root);
+  const juboOffset = new THREE.Vector3(-1.5, -0.6, -5); // in camera space, during the flight up
+  const tmpV = new THREE.Vector3();
   const fade = Object.assign(document.createElement('div'), { style: 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none' });
   document.getElementById('labels').append(fade);
 
-  const bloom = { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.32 };
+  const bloom = { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.4 };
   const eye = new THREE.Vector3(0, heightAt(0, 0) + 1.7, 0);
   const spaceView = new THREE.Vector3(1.7, 1.1, 2.9);
   let stage = 'ground', flight = 0;
@@ -210,14 +218,16 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
 
   function toGround() {
     stage = 'ground';
+    jubo.root.visible = true;
+    jubo.root.position.copy(juboHome);
     space.visible = false;
     ground.group.visible = true;
     setLens(0.05, 40000);
     camera.position.copy(eye);
-    look(-0.1);
+    look(0);
     // Dragging looks around instead of orbiting.
     Object.assign(controls, { enableZoom: false, enablePan: false, rotateSpeed: -0.35, minPolarAngle: 1.2, maxPolarAngle: 2.05 });
-    Object.assign(bloom, { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.32 });
+    Object.assign(bloom, { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.4 });
     scene.fog = new THREE.FogExp2(0x9fb2c8, 0.00022);
     modeButtons.forEach((b) => { b.hidden = true; });
     skip.hidden = false;
@@ -225,6 +235,8 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   }
 
   function arrive() {
+    jubo.root.visible = false;
+    ui.guide.unplace();
     ground.group.visible = false;
     scene.fog = null;
     space.visible = true;
@@ -273,7 +285,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
         if (flight < 3.6) {
           const k = flight / 3.6, e = k * k * (3 - 2 * k);
           camera.position.set(0, heightAt(0, 0) + 1.7 * (3000 / 1.7) ** e, 0);
-          look(-0.1 - 1.15 * e);
+          look(-1.2 * e);
           fade.style.opacity = Math.max(0, (k - 0.7) / 0.3);
         } else {
           if (space.visible === false) arrive();
@@ -295,8 +307,20 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
       inside.uniforms.blobs.value += (blobTarget - inside.uniforms.blobs.value) * Math.min(1, dt * 3);
       surface.rotation.y += dt * 0.02;
       clouds.rotation.y += dt * 0.026;
+      if (jubo.root.visible) {
+        camera.updateMatrixWorld();
+        if (stage === 'flying') jubo.root.position.copy(juboOffset).applyMatrix4(camera.matrixWorld);
+        jubo.setTalking(ui.guide.talking);
+        jubo.update(time, camera.position);
+        jubo.root.updateMatrixWorld();
+        // Pin the speech bubble just right of Jubo's head.
+        tmpV.set(0.45, 0.85, 0).applyMatrix4(jubo.root.matrixWorld).project(camera);
+        const view = document.getElementById('view');
+        if (tmpV.z < 1) ui.guide.place((tmpV.x + 1) / 2 * view.clientWidth, (1 - tmpV.y) / 2 * view.clientHeight);
+      }
     },
     pick(ray) {
+      if (jubo.root.visible && ray.intersectObjects(jubo.meshes).length) { ui.guide.advance(); return; }
       const hit = ray.intersectObjects([faceA, faceB])[0];
       if (!hit) return;
       const r = hit.point.length();

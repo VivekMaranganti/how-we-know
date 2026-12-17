@@ -49,6 +49,8 @@ const STYLE = `
 @keyframes jb-flicker{to{transform:scaleY(.75)}}
 @keyframes jb-talk{to{d:path("M54 58 Q60 68 66 58")}}
 @keyframes jb-wave{from{transform:rotate(0)}to{transform:rotate(-35deg)}}
+#jubo.placed{bottom:auto;transform:translateY(-100%)}#jubo.placed .jb-bot{display:none}#jubo.placed .jb-bubble{margin-bottom:0}
+#jubo.placed .jb-bubble::before{bottom:14px}
 @media (max-width:800px){#jubo .jb-bot{width:64px}#jubo .jb-bubble{font-size:14px;margin-bottom:40px}}
 @media (prefers-reduced-motion:reduce){#jubo *{animation:none!important}}
 `;
@@ -110,6 +112,17 @@ export function createGuide(container) {
       root.hidden = lines.length === 0;
       type();
     },
-    hide() { clearInterval(timer); root.hidden = true; },
+    hide() { clearInterval(timer); root.hidden = true; this.unplace(); },
+    advance,
+    get talking() { return root.classList.contains('talking'); },
+    // Anchor the bubble at a pixel position in the view (its bottom-left corner); null goes back to the corner sprite.
+    place(x, y) {
+      root.classList.add('placed');
+      const room = container.clientWidth - x - 12;
+      root.style.left = `${Math.max(8, x)}px`;
+      root.style.top = `${y}px`;
+      root.style.maxWidth = `${Math.max(200, Math.min(440, room))}px`;
+    },
+    unplace() { root.classList.remove('placed'); root.style.left = root.style.top = root.style.maxWidth = ''; },
   };
 }
