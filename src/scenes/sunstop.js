@@ -104,7 +104,11 @@ export function buildSunStop({ scene, ui, camera, controls }) {
   }
   setView('ride');
 
-  ui.say('This is Parker Solar Probe.', 'It flies closer to the Sun than anything people have ever built.', 'Drag to look around it. Tap any part.');
+  // Placeholder lines. They answer the question the opening challenge leaves you with.
+  ui.say('This is Parker Solar Probe. It got where you just tried to go.',
+    'It didn’t do it with one giant push. It launched on one of the biggest rockets around, then flew past Venus seven times.',
+    'Every pass stole a little of its sideways speed, and each orbit dipped closer.',
+    'Drag to look around it. Tap any part.');
 
   const v3 = new THREE.Vector3();
   let lastHud = 0;

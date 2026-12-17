@@ -6,6 +6,12 @@
 - Closest approach about 6.1 million km above the surface at about 692,000 km/h: NASA and JHU APL, December 2024.
 - Heat shield estimated at about 870 to 930 °C at closest approach: NASA, June 2025.
 - Probe proportions approximate, from NASA/APL fact sheets. Orbit modelled as a fixed ellipse (no Venus flybys).
+- Seven Venus gravity assists, the first on Oct 3, 2018, which cut Parker's speed by about 10%, and the last on Nov 6, 2024. Source: NASA, "Parker Solar Probe Changed the Game Before it Even Launched"; APL news release, Nov 8, 2024.
+
+## Opening challenge ("get it into the Sun")
+- Two-body Sun gravity only, velocity-Verlet integrator, units AU/day (`src/physics/sundive.js`, tested in `test/sundive.test.js`).
+- Earth's orbital speed is about 29.8 km/s. Escaping the solar system from Earth's orbit takes about 12.3 km/s extra ((√2 − 1)·v), while reaching Parker's depth (~0.046 AU) takes about 24 km/s (v − √(2GMq/(1+q))).
+- Simplifications: the probe starts on Earth's orbit without Earth's own gravity; planets don't pull on it; the Sun is drawn as big as Parker's closest distance so a hit is "as deep as Parker went".
 - Shield temperature away from closest approach is scaled as 1/sqrt(distance), an equilibrium approximation.
 
 **Earth and seismic waves**

@@ -2,97 +2,251 @@ import * as THREE from 'three';
 import { stars } from './common.js';
 import { buildSunBody } from './sunbody.js';
 import { buildGlobe } from './globe.js';
-import { skin } from './planets.js';
-import { BLACK_HOLE } from './dying.js';
+import { GM, KMS, EARTH_SPEED, step, perihelion, pushToEscape } from '../physics/sundive.js';
 
-// The opening: a fast montage of jumps across the universe, then Earth, where Jubo asks where to go.
-// Captions are placeholders.
-const SHOTS = [
-  { id: 'sun', caption: 'About a million Earths could fit inside it.' },
-  { id: 'saturn', caption: 'Its rings would stretch most of the way from Earth to the Moon.' },
-  { id: 'comet', caption: 'A mountain of dirty ice with a tail millions of kilometres long.' },
-  { id: 'hole', caption: 'Nothing gets out. Not even light.' },
-  { id: 'galaxies', caption: 'And almost every galaxy out there is racing away from us.' },
-];
-const SHOT_LEN = 2.8;
+// The opening is a challenge: get a probe into the Sun. It sounds easy and isn't, because the probe is
+// already moving sideways with Earth at ~30 km/s. Units: AU and days. Jubo's lines are placeholders.
+
+const CORONA = 0.0459;            // ~9.9 solar radii, as deep as Parker Solar Probe goes
+const DAYS_PER_SECOND = 32;
+const ARROW_SCALE = 0.014;        // AU of arrow per km/s
+const MAX_PUSH = 40;              // km/s
 
 const CSS = `
-.caption{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);width:min(90%,760px);text-align:center;color:#fff;font:600 clamp(20px,3.4vw,36px)/1.25 system-ui,sans-serif;text-shadow:0 2px 18px #000;opacity:0;transition:opacity .35s;pointer-events:none}
-.caption.on{opacity:1}
-.cut{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}`;
+.push{position:absolute;transform:translate(14px,-50%);padding:4px 9px;border-radius:8px;background:rgba(10,16,32,.6);border:1px solid rgba(255,176,112,.5);color:#ffd2a8;font:600 14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
+.hint{position:absolute;pointer-events:none;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid rgba(111,240,255,.8);animation:hint 1.6s ease-out infinite}
+@keyframes hint{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.hint{animation:none}}`;
 
-function ringMaterial() {
-  return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, transparent: true, depthWrite: false,
-    vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: /* glsl */`
-      varying vec3 p;
-      float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
-      void main(){
-        float r = length(p.xy);                       // in planet radii
-        float t = (r - 1.24) / (2.27 - 1.24);
-        float bands = .55 + .45 * sin(r * 120.) * sin(r * 37.) + .25 * (h(floor(r * 300.)) - .5);
-        float a = smoothstep(0., .04, t) * smoothstep(1., .96, t);
-        a *= 1. - .92 * smoothstep(1.92, 1.95, r) * smoothstep(2.03, 2.0, r);   // Cassini Division
-        a *= mix(.35, 1., smoothstep(1.5, 1.6, r));                             // fainter inner C ring
-        vec3 col = mix(vec3(.75, .66, .52), vec3(.95, .88, .74), bands);
-        gl_FragColor = vec4(col, a * clamp(bands, .25, 1.) * .95);
-      }`,
-  });
+function arrow(color) {
+  const a = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, color, 0.05, 0.03);
+  a.line.material.linewidth = 2;
+  a.visible = false;
+  return a;
+}
+function setArrow(a, from, vx, vy) {
+  const len = Math.hypot(vx, vy) * KMS * ARROW_SCALE;
+  a.visible = len > 0.01;
+  if (!a.visible) return;
+  a.position.copy(from);
+  a.setDirection(new THREE.Vector3(vx, 0, -vy).normalize());
+  a.setLength(len, Math.min(0.06, len * 0.4), Math.min(0.035, len * 0.25));
 }
 
-function comet() {
-  const g = new THREE.Group();
-  const rock = new THREE.IcosahedronGeometry(0.18, 3), pos = rock.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); v.multiplyScalar(1 + 0.35 * Math.sin(v.x * 20) * Math.cos(v.y * 15) + 0.1 * Math.sin(v.z * 40)); v.x *= 1.5; pos.setXYZ(i, v.x, v.y, v.z); }
-  rock.computeVertexNormals();
-  g.add(new THREE.Mesh(rock, new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 1 })));
-  // Two tails pointing away from the Sun (+x here): a curved yellowish dust tail and a straight blue ion tail.
-  const N = 6000, p = new Float32Array(N * 3), c = new Float32Array(N * 3), seeds = [];
-  for (let i = 0; i < N; i++) seeds.push({ ion: i % 3 === 0, age: Math.random(), spread: Math.random(), ang: Math.random() * Math.PI * 2 });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const tails = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.035, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  tails.frustumCulled = false;
-  g.add(tails);
-  const coma = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: 0xcfe8ff, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-  coma.scale.setScalar(0.55);
-  g.add(coma);
+export function buildStart({ scene, ui, camera, controls, renderer }) {
+  if (!document.getElementById('start-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'start-css', textContent: CSS }));
+  const layer = document.getElementById('labels');
+  stars(scene, 3000, 300);
+  scene.add(new THREE.AmbientLight(0x404858, 0.4));
+  const light = new THREE.PointLight(0xfff1dc, 6, 0, 0);
+  scene.add(light);
+
+  // The Sun, drawn as big as its corona out to where Parker flies: that is the target.
+  const sun = buildSunBody();
+  sun.group.scale.setScalar(CORONA / 1.6);
+  scene.add(sun.group);
+  const ring = (r, color, opacity) => {
+    const pts = [];
+    for (let i = 0; i <= 256; i++) { const a = (i / 256) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+  };
+  scene.add(ring(0.387, 0x8b8f99, 0.25), ring(0.723, 0xd9b77a, 0.3), ring(1, 0x5ea8ff, 0.45));
+
+  const earth = buildGlobe(new THREE.Vector3(-1, 0, 0));
+  earth.group.scale.setScalar(0.035);
+  scene.add(earth.group);
+
+  const probe = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: 0x9fe8ff, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.scale.setScalar(0.09);
+  probe.add(halo);
+  scene.add(probe);
+  const TRAIL = 1500, trailPos = new Float32Array(TRAIL * 3);
+  const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7 }));
+  trail.geometry.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trail.frustumCulled = false;
+  scene.add(trail);
+
+  const velArrow = arrow(0x6dff9a), pushArrow = arrow(0xffa050), resultArrow = arrow(0xffe36b);
+  scene.add(velArrow, pushArrow, resultArrow);
+  const pushTag = Object.assign(document.createElement('div'), { className: 'push', hidden: true });
+  const hint = Object.assign(document.createElement('div'), { className: 'hint', hidden: true });
+  layer.append(pushTag, hint);
+
+  // Top-down view of the inner solar system, slightly tilted.
+  camera.position.set(0, 2.5, 1.25);
+  controls.target.set(0, 0, 0);
+  controls.enabled = false;
+  camera.near = 0.01; camera.far = 2000; camera.updateProjectionMatrix();
+
+  const world = (s, out = new THREE.Vector3()) => out.set(s.x, 0, -s.y);
+  let earthAngle = 0;
+  const earthAt = (a) => ({ x: Math.cos(a), y: Math.sin(a), vx: -Math.sin(a) * EARTH_SPEED, vy: Math.cos(a) * EARTH_SPEED });
+
+  let mode = 'wait', attempts = 0, showVelocity = false, s = null, simDays = 0, trailN = 0, passedClosest = false, lastPush = 0;
+  let drag = null;
+
+  function reset() {
+    mode = 'aim';
+    s = earthAt(earthAngle);
+    trailN = 0;
+    trail.geometry.setDrawRange(0, 0);
+    passedClosest = false;
+    pushArrow.visible = resultArrow.visible = false;
+    hint.hidden = false;
+  }
+
+  function launch(pvx, pvy) {
+    s.vx += pvx; s.vy += pvy;
+    lastPush = Math.hypot(pvx, pvy) * KMS;
+    if (import.meta.env.DEV) console.log('launch', lastPush.toFixed(1), 'km/s, perihelion', perihelion(s).toFixed(3), 'AU');
+    mode = 'flying';
+    simDays = 0;
+    attempts++;
+    hint.hidden = true;
+    velArrow.visible = pushArrow.visible = resultArrow.visible = false;
+    ui.guide.hide();
+  }
+
+  function missed() {
+    mode = 'done';
+    if (!showVelocity && attempts >= 2) {
+      showVelocity = true;
+      ui.say('Missed again. It keeps swinging around the Sun instead of falling in.',
+        'Here’s what you couldn’t see: the probe started out moving with Earth. That green arrow is its speed: about 30 km/s, sideways.',
+        { text: 'Your push gets added to that. Try cancelling the sideways part.', choices: [{ label: 'Try again', pick: reset }] });
+    } else if (!showVelocity) {
+      ui.say({ text: 'Huh. It swung right around the Sun.', choices: [{ label: 'Try again', pick: reset }] });
+    } else {
+      ui.say({ text: 'Closer. Drag so the yellow arrow, where you’ll end up going, gets as short as you can.', choices: [{ label: 'Try again', pick: reset }] });
+    }
+  }
+
+  function escaped() {
+    mode = 'done';
+    ui.say({ text: `That push threw it right out of the solar system. Took only ${lastPush.toFixed(0)} km/s, too.`, choices: [{ label: 'Try again', pick: reset }] });
+  }
+
+  function arrived() {
+    mode = 'done';
+    const escape = pushToEscape();
+    ui.say('You made it. That’s as deep into the Sun’s atmosphere as any spacecraft has ever gone.',
+      `Your push: ${lastPush.toFixed(0)} km/s. Leaving the solar system for good would take only about ${escape.toFixed(0)}.`,
+      { text: 'No rocket can carry that much fuel. So how did a real spacecraft get there?', choices: [
+        { label: 'Find out', pick: () => ui.go('sun') },
+        { label: 'Play again', pick: reset },
+      ] });
+  }
+
+  // --- Dragging from the probe sets the push. ---
+  const canvas = renderer.domElement, ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const toWorld = (e) => {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+    return ray.ray.intersectPlane(plane, hit) ? hit : null;
+  };
+  const screenOf = (p) => { v3.copy(p).project(camera); const r = canvas.getBoundingClientRect(); return [(v3.x + 1) / 2 * r.width, (1 - v3.y) / 2 * r.height]; };
+  const pushFrom = (p) => {
+    let dx = p.x - probe.position.x, dy = -(p.z - probe.position.z);
+    const km = Math.hypot(dx, dy) / ARROW_SCALE;
+    if (km > MAX_PUSH) { dx *= MAX_PUSH / km; dy *= MAX_PUSH / km; }
+    return [dx / ARROW_SCALE / KMS, dy / ARROW_SCALE / KMS];
+  };
+  function down(e) {
+    if (mode !== 'aim') return;
+    const [sx, sy] = screenOf(probe.position), r = canvas.getBoundingClientRect();
+    if (Math.hypot(e.clientX - r.left - sx, e.clientY - r.top - sy) > 44) return;
+    drag = { id: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    e.stopPropagation();
+  }
+  function move(e) {
+    if (!drag) return;
+    const p = toWorld(e);
+    if (!p) return;
+    const [pvx, pvy] = pushFrom(p);
+    setArrow(pushArrow, probe.position, pvx, pvy);
+    if (showVelocity) setArrow(resultArrow, probe.position, s.vx + pvx, s.vy + pvy);
+    pushTag.hidden = false;
+    const r = canvas.getBoundingClientRect();
+    pushTag.style.left = `${e.clientX - r.left}px`;
+    pushTag.style.top = `${e.clientY - r.top}px`;
+    pushTag.textContent = `${(Math.hypot(pvx, pvy) * KMS).toFixed(1)} km/s`;
+    drag.push = [pvx, pvy];
+  }
+  function up() {
+    if (!drag) return;
+    const push = drag.push;
+    drag = null;
+    pushTag.hidden = true;
+    if (push && Math.hypot(...push) * KMS > 0.5) launch(...push);
+    else { pushArrow.visible = resultArrow.visible = false; }
+  }
+  canvas.addEventListener('pointerdown', down, true);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+
+  ui.say('Hi, I’m Jubo.',
+    { text: 'See the little probe next to Earth? Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
+      reset();
+      ui.say('Drag from the probe in the direction you want to push it. The longer the drag, the harder the push. Let go to fire.');
+    } }] });
+
+  const pos = new THREE.Vector3();
+  // Test hook (dev builds only): where the probe is on screen, and where its velocity arrow points.
+  if (import.meta.env.DEV) window.__start = () => {
+    const tip = probe.position.clone().add(new THREE.Vector3(s.vx, 0, -s.vy).multiplyScalar(KMS * ARROW_SCALE));
+    return { probe: screenOf(probe.position), tip: screenOf(tip), mode };
+  };
   return {
-    group: g,
-    update(dt) {
-      seeds.forEach((s, i) => {
-        s.age = (s.age + dt * (s.ion ? 0.35 : 0.18)) % 1;
-        const d = s.age * (s.ion ? 9 : 7), w = 0.05 + d * (s.ion ? 0.03 : 0.11) * s.spread;
-        const x = d, y = s.ion ? 0 : -d * d * 0.045;          // dust curves, ions go straight
-        p.set([x, y + Math.cos(s.ang) * w, Math.sin(s.ang) * w], i * 3);
-        const fade = (1 - s.age) * 0.9;
-        c.set(s.ion ? [0.35 * fade, 0.6 * fade, 1.2 * fade] : [1.1 * fade, 0.95 * fade, 0.7 * fade], i * 3);
-      });
-      geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
-      g.children[0].rotation.y += dt * 0.3;
+    bloom: { strength: 0.7, radius: 0.5, threshold: 1.0, exposure: 1, neutral: true, grade: 0.2 },
+    update(dt, time) {
+      sun.update(time);
+      sun.group.lookAt(camera.position);
+      earth.update(dt);
+      const days = dt * DAYS_PER_SECOND;
+      // Time stands still while you aim, so the target doesn't slide away under your finger.
+      if (mode !== 'aim') earthAngle += (mode === 'wait' ? days * 0.15 : days) * Math.sqrt(GM);
+      const e = earthAt(earthAngle);
+      earth.group.position.copy(world(e, pos));
+
+      if (mode === 'aim' || mode === 'wait') {
+        s = mode === 'aim' ? earthAt(earthAngle + 0.05) : s;
+        probe.visible = mode === 'aim';
+        if (s) {
+          world(s, probe.position);
+          const [hx, hy] = screenOf(probe.position);
+          hint.style.left = `${hx}px`; hint.style.top = `${hy}px`;
+          if (showVelocity && !drag) setArrow(velArrow, probe.position, s.vx, s.vy);
+        }
+      } else if (mode === 'flying' || mode === 'done') {
+        const radialBefore = s.x * s.vx + s.y * s.vy;
+        step(s, days);
+        simDays += days;
+        world(s, probe.position);
+        if (trailN < TRAIL) { probe.position.toArray(trailPos, trailN * 3); trailN++; trail.geometry.setDrawRange(0, trailN); trail.geometry.attributes.position.needsUpdate = true; }
+        const r = Math.hypot(s.x, s.y), radial = s.x * s.vx + s.y * s.vy;
+        if (mode === 'flying') {
+          if (r < CORONA) { arrived(); s.vx = s.vy = 0; s.x = s.y = 0; probe.visible = false; }
+          else if (r > 2.4) escaped();
+          else if (radialBefore < 0 && radial >= 0 && !passedClosest) {
+            passedClosest = true;
+            // Check the whole orbit, not just this frame: did it reach the corona?
+            // Near the Sun it moves too fast to check frame by frame, so use the orbit's true closest point.
+            if (perihelion(s) > CORONA) setTimeout(() => mode === 'flying' && missed(), 900);
+            else { arrived(); s.vx = s.vy = 0; s.x = s.y = 0; probe.visible = false; }
+          } else if (simDays > 500) missed();
+        }
+      }
+    },
+    cleanup() {
+      canvas.removeEventListener('pointerdown', down, true);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
     },
   };
-}
-
-function galaxies() {
-  const N = 2500, p = new Float32Array(N * 3), c = new Float32Array(N * 3), home = [];
-  const col = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(2 + Math.random() ** 0.6 * 40);
-    home.push(v);
-    col.setHSL(Math.random() < 0.6 ? 0.08 : 0.6, 0.5, 0.55 + Math.random() * 0.25).toArray(c, i * 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.5, map: glow(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  pts.frustumCulled = false;
-  // Every galaxy moves away from us at a speed proportional to its distance (Hubble's law), so the pattern
-  // simply grows: space itself is stretching.
-  let scale = 1;
-  return { group: pts, reset() { scale = 1; }, update(dt) { scale *= Math.exp(dt * 0.25); home.forEach((h, i) => p.set([h.x * scale, h.y * scale, h.z * scale], i * 3)); geo.attributes.position.needsUpdate = true; } };
 }
 
 let glowTex;
@@ -103,115 +257,4 @@ function glow() {
   grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.25, 'rgba(255,255,255,.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   return (glowTex = new THREE.CanvasTexture(cv));
-}
-
-export function buildStart({ scene, ui, camera, controls }) {
-  if (!document.getElementById('start-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'start-css', textContent: CSS }));
-  const layer = document.getElementById('labels');
-  const caption = Object.assign(document.createElement('div'), { className: 'caption' });
-  const cut = Object.assign(document.createElement('div'), { className: 'cut' });
-  layer.append(cut, caption);
-
-  const field = new THREE.Group();
-  stars(field, 3000, 300);
-  scene.add(field);
-  const light = new THREE.DirectionalLight(0xffffff, 2.5);
-  light.position.set(-5, 2, 3);
-  scene.add(light, new THREE.AmbientLight(0x404060, 0.5));
-
-  const sun = buildSunBody();
-  const saturn = new THREE.Group();
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), skin({ a: 0xb59a66, b: 0xf1e2b6, bands: 1 }));
-  planet.scale.y = 0.9;
-  const rings = new THREE.Mesh(new THREE.RingGeometry(1.24, 2.27, 256, 8), ringMaterial());
-  rings.rotation.x = -Math.PI / 2;
-  saturn.add(planet, rings);
-  saturn.rotation.z = 0.45;
-  const tail = comet();
-  const holeMat = new THREE.ShaderMaterial({ ...BLACK_HOLE, uniforms: THREE.UniformsUtils.clone(BLACK_HOLE.uniforms), depthWrite: false, depthTest: false });
-  const hole = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), holeMat);
-  hole.frustumCulled = false;
-  const gal = galaxies();
-  const earth = buildGlobe();
-  const groups = { sun: sun.group, saturn, comet: tail.group, hole, galaxies: gal.group, earth: earth.group };
-  Object.values(groups).forEach((g) => { g.visible = false; scene.add(g); });
-
-  // Camera paths per shot: from → to, with the look target.
-  const paths = {
-    sun: [[0.4, 0.3, 4.2], [0.1, 0.15, 2.9], [0, 0, 0]],
-    saturn: [[-5.5, 0.9, 5], [-3.6, 0.4, 3.8], [0.3, 0, 0]],
-    comet: [[-1.2, 0.7, 2.4], [-0.4, 0.4, 2.1], [1.6, -0.1, 0]],
-    hole: [[0, 2.6, 17], [0, 1.4, 12.5], [0, 0, 0]],
-    galaxies: [[0, 0, 0.1], [0, 0, 0.1], [0, 0, -1]],
-    earth: [[0.6, 0.9, 9], [1.5, 0.9, 3.2], [0, 0, 0]],
-  };
-
-  let t = 0, shot = -1, hub = false;
-  controls.enabled = false;
-  const skip = ui.button('Skip intro', () => { t = SHOTS.length * SHOT_LEN; }, 'intro');
-
-  function show(id) {
-    Object.entries(groups).forEach(([k, g]) => { g.visible = k === id; });
-    field.visible = id !== 'hole' && id !== 'galaxies';
-    if (id === 'galaxies') gal.reset();
-  }
-
-  function toHub() {
-    hub = true;
-    show('earth');
-    caption.classList.remove('on');
-    skip.hidden = true;
-    ui.say({ text: 'Hi, I’m Jubo. That was the quick tour. Where do you want to go first?', choices: [
-      { label: 'The Sun', pick: () => ui.go('sun') },
-      { label: 'Watch that again', pick: () => { t = 0; shot = -1; hub = false; earthT = 0; controls.enabled = false; skip.hidden = false; ui.guide.hide(); } },
-    ] });
-  }
-
-  let earthT = 0;
-  const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
-  const from = new THREE.Vector3(), to = new THREE.Vector3();
-  return {
-    bloom: { strength: 0.6, radius: 0.5, threshold: 1.0, exposure: 1, neutral: true, grade: 0.25 },
-    update(dt, time) {
-      t += dt;
-      sun.update(time);
-      tail.update(dt);
-      if (groups.galaxies.visible) gal.update(dt);
-      earth.update(dt);
-      holeMat.uniforms.time.value = time;
-
-      const index = Math.floor(t / SHOT_LEN);
-      if (index < SHOTS.length) {
-        if (index !== shot) {
-          shot = index;
-          show(SHOTS[index].id);
-          caption.textContent = SHOTS[index].caption;
-          caption.classList.add('on');
-        }
-        const k = (t % SHOT_LEN) / SHOT_LEN, [a, b, look] = paths[SHOTS[index].id];
-        camera.position.copy(from.set(...a)).lerp(to.set(...b), ease(k));
-        controls.target.set(...look);
-        camera.lookAt(controls.target);
-        // Quick dip to black between shots.
-        cut.style.opacity = Math.max(0, 1 - k / 0.06, (k - 0.94) / 0.06);
-        if (k > 0.85) caption.classList.remove('on');
-      } else {
-        if (!hub && shot < SHOTS.length) { shot = SHOTS.length; toHub(); }
-        earthT += dt;
-        cut.style.opacity = Math.max(0, 1 - earthT / 0.4);
-        if (earthT < 3) {
-          const [a, b, look] = paths.earth;
-          camera.position.copy(from.set(...a)).lerp(to.set(...b), ease(earthT / 3));
-          controls.target.set(...look);
-        } else if (!controls.enabled) {
-          controls.enabled = true;
-        }
-      }
-      if (groups.hole.visible) {
-        camera.updateMatrixWorld();
-        holeMat.uniforms.eye.value.copy(camera.position);
-        holeMat.uniforms.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-      }
-    },
-  };
 }

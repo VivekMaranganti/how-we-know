@@ -12,8 +12,10 @@ npm test        # physics tests
 ```
 
 ## What's in it
-- **Opening:** a fast montage across the universe (the Sun, Saturn's rings, a comet, a
-  black hole, galaxies flying apart), landing at Earth, where Jubo asks where to go.
+- **Opening: get it into the Sun.** Jubo gives you a probe next to Earth and one job. Drag to
+  push it. Aim straight at the Sun and it swings around and misses, because it is already
+  moving sideways at 30 km/s with Earth. Cancelling that takes more push than leaving the
+  solar system. Then: how did a real spacecraft do it?
 - **The Sun, with Parker Solar Probe:** ride alongside the probe as it dives toward the Sun.
   The Sun is drawn at its true apparent size from the probe's position, so it swells as
   Parker closes in. Live readouts of distance, speed and heat-shield temperature come from a

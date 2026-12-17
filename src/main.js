@@ -130,11 +130,13 @@ async function open(chapter) {
   camera.near = 0.01;
   camera.far = 2000;
   camera.updateProjectionMatrix();
-  const { update, pick, bloom } = build({ scene, ui, label, camera, controls, renderer });
+  const { update, pick, bloom, cleanup } = build({ scene, ui, label, camera, controls, renderer });
 
   current = {
     scene, labels, update, pick, bloom,
     dispose() {
+      cleanup?.();
+      controls.enabled = true;
       scene.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose()); });
     },
   };
