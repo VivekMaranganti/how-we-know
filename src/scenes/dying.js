@@ -11,7 +11,7 @@ function cloud(count, color, size) {
 }
 
 // Bends light around a Schwarzschild black hole. Units: horizon radius = 1.
-const BLACK_HOLE = {
+export const BLACK_HOLE = {
   uniforms: { eye: { value: new THREE.Vector3() }, inv: { value: new THREE.Matrix4() }, time: { value: 0 } },
   vertexShader: 'varying vec2 uv2; void main(){ uv2 = position.xy; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: NOISE + /* glsl */`

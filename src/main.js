@@ -104,6 +104,7 @@ async function open(chapter) {
 
   const ui = makeUi();
   ui.say = guide.say;
+  ui.go = (id) => open(CHAPTERS.find((c) => c.id === id));
   ui.guide = guide;
   guide.hide();
   tools.replaceChildren(ui.controlsBox);
@@ -191,7 +192,7 @@ renderer.setAnimationLoop((now) => {
   }
 });
 
-for (const c of CHAPTERS) {
+for (const c of CHAPTERS.filter((x) => !x.legacy)) {
   const b = el('button', { textContent: c.name, type: 'button' });
   b.onclick = () => open(c);
   nav.append(b);

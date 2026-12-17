@@ -2,8 +2,8 @@
 
 **Live site: https://vivekmaranganti.github.io/how-we-know/**
 
-An interactive 3D guide to space. Every chapter answers three questions: what's
-there, how we figured it out, and what we still don't know.
+An interactive 3D trip through space, built with three.js. A guide robot, Jubo, takes you
+from place to place, and each stop shows the real spacecraft that explored it.
 
 ```bash
 npm install
@@ -11,21 +11,25 @@ npm run dev     # local site
 npm test        # physics tests
 ```
 
-## Chapters
-- **Earth**: cutaway and the two giant blobs at the base of the mantle.
-- **Seismic waves**: rays traced through a PREM-like Earth. The shadow zone falls out of the math.
-- **Sun**: cutaway, sunspots, helioseismology and the photon random walk.
-- **Planets**: all eight, with interiors and a to-scale comparison.
-- **Stars**: a true-scale ladder from Proxima Centauri to Betelgeuse, and a Stefan–Boltzmann star builder.
-- **Dying stars**: what birth mass leads to, electron capture, supernova, neutron star and a light-bending black hole.
-- **Giant planets**: dive into Jupiter's metallic hydrogen; diamond rain in Neptune.
-- **Star nurseries**: the Pillars of Creation in visible and infrared light.
-- **Webb telescope**: unfold it step by step, or take it apart.
-- **Space debris**: the 2009 Iridium–Cosmos collision with the NASA Standard Breakup Model and J2 orbit drift.
-- **Rockets**: Saturn V staging and the rocket equation.
+## What's in it
+- **Opening:** a fast montage across the universe (the Sun, Saturn's rings, a comet, a
+  black hole, galaxies flying apart), landing at Earth, where Jubo asks where to go.
+- **The Sun, with Parker Solar Probe:** ride alongside the probe as it dives toward the Sun.
+  The Sun is drawn at its true apparent size from the probe's position, so it swells as
+  Parker closes in. Live readouts of distance, speed and heat-shield temperature come from a
+  Kepler orbit model; the solar arrays fold back near the Sun and the shield glows. A
+  to-scale orbit map shows the path against Mercury, Venus and Earth.
 
-Sources and simplifications are in [docs/SOURCES.md](docs/SOURCES.md).
+## The physics
+Plain JavaScript in `src/physics/`, tested in `test/`:
+- `kepler.js`: Kepler's equation and the vis-viva equation for Parker's orbit. Tests check the
+  ~88-day period and NASA's reported ~692,000 km/h top speed.
+- `seismic.js`, `orbits.js`, `breakup.js`, `drag.js`, `rocket.js`, `stars.js`, `remnants.js`:
+  models behind earlier prototype chapters (see below).
 
-## Layout
-- `src/physics/`: plain JavaScript models with tests in `test/`.
-- `src/scenes/`: one three.js scene per chapter, loaded on demand.
+## Earlier prototypes
+Still reachable by URL while they're rebuilt in the new format: `#dying` (black hole
+light bending), `#debris` (NASA Standard Breakup Model), `#rockets`, `#jwst`, `#giants`,
+`#pillars`, `#stars`, `#planets`, `#waves`.
+
+Sources and simplifications: [docs/SOURCES.md](docs/SOURCES.md).

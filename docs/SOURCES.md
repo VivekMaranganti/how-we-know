@@ -2,6 +2,12 @@
 
 ## Sources by chapter
 
+**The Sun and Parker Solar Probe**
+- Closest approach about 6.1 million km above the surface at about 692,000 km/h: NASA and JHU APL, December 2024.
+- Heat shield estimated at about 870 to 930 °C at closest approach: NASA, June 2025.
+- Probe proportions approximate, from NASA/APL fact sheets. Orbit modelled as a fixed ellipse (no Venus flybys).
+- Shield temperature away from closest approach is scaled as 1/sqrt(distance), an equilibrium approximation.
+
 **Earth and seismic waves**
 - Surface, night-lights, ocean and cloud textures: from the three.js examples (github.com/mrdoob/three.js, examples/textures/planets), derived from NASA imagery.
 - Dziewonski and Anderson (1981), Preliminary Reference Earth Model (PREM): seismic velocities.
