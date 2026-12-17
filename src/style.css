@@ -7,7 +7,12 @@ button:hover, button[aria-pressed="true"] { border-color: #8fa8ff; }
 main { flex: 1; display: flex; min-height: 0; }
 #view { flex: 1; position: relative; min-width: 0; overflow: hidden; }
 canvas { display: block; touch-action: none; }
-aside { width: 360px; overflow-y: auto; padding: 18px; border-left: 1px solid #1d2130; }
+#tools { position: absolute; top: 12px; right: 12px; max-width: min(420px, calc(100% - 24px)); z-index: 4; }
+#tools .controls { justify-content: flex-end; margin: 0; }
+#tools .controls:not(:has(> :not([hidden]))) { display: none; }
+#tools button { background: #12151fd9; backdrop-filter: blur(6px); }
+#tools label { background: #12151fd9; padding: 8px 10px; border-radius: 8px; }
+#tools h2, #tools p { display: none; }
 h1 { font-size: 22px; margin: 0 0 8px; }
 h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b93a9; margin: 20px 0 6px; }
 p { margin: 0 0 10px; }
@@ -15,4 +20,4 @@ p { margin: 0 0 10px; }
 input[type=range] { width: 100%; }
 #labels { position: absolute; inset: 0; pointer-events: none; }
 .label { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 12px; background: #05060acc; padding: 2px 6px; border-radius: 4px; }
-@media (max-width: 800px) { main { flex-direction: column; } #view { min-height: 55vh; } aside { width: 100%; height: 45vh; border-left: 0; border-top: 1px solid #1d2130; } }
+@media (max-width: 800px) { #tools { top: 8px; right: 8px; } #tools button { padding: 6px 10px; font-size: 14px; } }

@@ -9,10 +9,12 @@ import { CHAPTERS } from './chapters.js';
 import { createGuide } from './guide.js';
 
 const view = document.getElementById('view');
-const panel = document.getElementById('panel');
+// Scene controls float over the view; there is no side panel.
+const tools = Object.assign(document.createElement('div'), { id: 'tools' });
 const nav = document.getElementById('nav');
 const labelLayer = document.getElementById('labels');
 const guide = createGuide(view);
+view.append(tools);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -104,14 +106,7 @@ async function open(chapter) {
   ui.say = guide.say;
   ui.guide = guide;
   guide.hide();
-  panel.replaceChildren(
-    el('h1', { textContent: chapter.title }),
-    el('h2', { textContent: "What's there" }), el('p', { textContent: chapter.what }),
-    el('h2', { textContent: 'How we know' }), el('p', { textContent: chapter.how }),
-    el('h2', { textContent: "What we don't know" }), el('p', { textContent: chapter.unknown }),
-    ui.controlsBox, ui.info,
-  );
-  panel.scrollTop = 0;
+  tools.replaceChildren(ui.controlsBox);
 
   const scene = new THREE.Scene();
   scene.add(new THREE.AmbientLight(0xffffff, 0.6));

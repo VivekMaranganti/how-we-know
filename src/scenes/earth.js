@@ -214,7 +214,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   const bloom = { strength: 0, radius: 0.5, threshold: 1, exposure: 1, neutral: true, grade: 0.3 };
   const eye = new THREE.Vector3(0, heightAt(0, 0) + 1.7, 0);
   const spaceView = new THREE.Vector3(1.7, 1.1, 2.9);
-  let stage = 'ground', flight = 0;
+  let stage = 'ground', flight = 0, tour = 0, spunUp = false;
   const look = (pitch) => controls.target.copy(camera.position).add(new THREE.Vector3(0, Math.sin(pitch) * 0.1, -Math.cos(pitch) * 0.1));
   const setLens = (near, far) => { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); };
 
@@ -246,7 +246,6 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
     controls.target.set(0, 0, 0);
     Object.assign(controls, { enabled: true, enableZoom: true, enablePan: true, rotateSpeed: 1, minPolarAngle: 0, maxPolarAngle: Math.PI });
     Object.assign(bloom, { strength: 0.5, radius: 0.35, threshold: 0.8, exposure: 1, neutral: false, grade: 0.35 });
-    modeButtons.forEach((b) => { b.hidden = false; });
     skip.hidden = true;
   }
 
@@ -295,20 +294,37 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
           camera.position.copy(spaceView).setLength(1.22 + (spaceView.length() - 1.22) * e);
           fade.style.opacity = Math.max(0, 1 - k * 2.5);
           if (k >= 1) {
-            stage = 'globe';
-            ui.say('There it is. Home.',
-              'That field you were just standing in is down there somewhere. So is everyone you’ve ever met. All of it lives on this thin outer skin.',
-              { text: 'Remember my question about digging? Let’s find out.', choices: [{ label: 'Cut it open', pick: () => modeButtons[0].click() }] });
-            ui.show('The surface', 'City lights on the night side, sunlight glinting off the oceans, and a thin blue line of atmosphere. Everything below this skin we have only seen indirectly.');
+            stage = 'tour';
+            tour = 0;
+            controls.enabled = false;
+            ui.say('There it is. Home.');
           }
+        }
+      }
+      // Zoom out, spin the planet hard, then zoom back in.
+      let spin = 0.02;
+      if (stage === 'tour') {
+        tour += dt;
+        const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+        const start = spaceView.length(), far = 9, near = 2.3;
+        const dist = tour < 7.5 ? start + (far - start) * ease(tour / 2.5) : far + (near - far) * ease((tour - 7.5) / 2.8);
+        camera.position.copy(spaceView).setLength(dist);
+        spin += 22 * ease((tour - 2.2) / 1.6) * (1 - ease((tour - 5.4) / 1.8));
+        if (tour > 2.4 && !spunUp) { spunUp = true; ui.say('Watch this.'); }
+        if (tour >= 10.3) {
+          stage = 'globe';
+          controls.enabled = true;
+          modeButtons.forEach((b) => { b.hidden = false; });
+          ui.say('That’s one day, about 24 hours, squeezed into a few seconds.',
+            { text: 'Next stop: what’s inside.', choices: [{ label: 'Cut it open', pick: () => modeButtons[0].click() }] });
         }
       }
       angle += (target - angle) * Math.min(1, dt * 3.5);
       setWedge(angle);
       inside.uniforms.time.value = time;
       inside.uniforms.blobs.value += (blobTarget - inside.uniforms.blobs.value) * Math.min(1, dt * 3);
-      surface.rotation.y += dt * 0.02;
-      clouds.rotation.y += dt * 0.026;
+      surface.rotation.y += dt * spin;
+      clouds.rotation.y += dt * spin * 1.3;
       if (jubo.root.visible) {
         camera.updateMatrixWorld();
         if (stage === 'flying') jubo.root.position.copy(juboOffset).applyMatrix4(camera.matrixWorld);
