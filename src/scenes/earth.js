@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { stars, anchor, NOISE } from './common.js';
-import { buildGround, heightAt } from './ground.js';
+import { buildGround, heightAt, FOG } from './ground.js';
 import { buildJubo } from './jubo3d.js';
 
 // Radii as a fraction of Earth's radius (PREM boundaries). The crust is drawn thicker than it is.
@@ -196,7 +196,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   setWedge(0);
 
   // --- Opening: standing in a field, then flying up to see the whole planet. ---
-  const groundSun = new THREE.Vector3(-1, 0.2, -0.35).normalize();
+  const groundSun = new THREE.Vector3(-0.42, 0.2, -1).normalize();
   const ground = buildGround(groundSun);
   scene.add(ground.group);
   // Jubo stands in the field with you, a few metres ahead and to the left.
@@ -209,7 +209,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   const fade = Object.assign(document.createElement('div'), { style: 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none' });
   document.getElementById('labels').append(fade);
 
-  const bloom = { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.4 };
+  const bloom = { strength: 0.18, radius: 0.6, threshold: 0.95, exposure: 0.95, neutral: true, grade: 1 };
   const eye = new THREE.Vector3(0, heightAt(0, 0) + 1.7, 0);
   const spaceView = new THREE.Vector3(1.7, 1.1, 2.9);
   let stage = 'ground', flight = 0;
@@ -227,8 +227,8 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
     look(0);
     // Dragging looks around instead of orbiting.
     Object.assign(controls, { enableZoom: false, enablePan: false, rotateSpeed: -0.35, minPolarAngle: 1.2, maxPolarAngle: 2.05 });
-    Object.assign(bloom, { strength: 0, radius: 0.4, threshold: 0.95, exposure: 0.4 });
-    scene.fog = new THREE.FogExp2(0x9fb2c8, 0.00022);
+    Object.assign(bloom, { strength: 0.18, radius: 0.6, threshold: 0.95, exposure: 0.95, neutral: true, grade: 1 });
+    scene.fog = new THREE.FogExp2(FOG, 0.00024);
     modeButtons.forEach((b) => { b.hidden = true; });
     skip.hidden = false;
     ui.show('On the ground', 'Drag to look around.');
@@ -243,7 +243,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
     setLens(0.01, 2000);
     controls.target.set(0, 0, 0);
     Object.assign(controls, { enabled: true, enableZoom: true, enablePan: true, rotateSpeed: 1, minPolarAngle: 0, maxPolarAngle: Math.PI });
-    Object.assign(bloom, { strength: 0.5, radius: 0.35, threshold: 0.8, exposure: 1 });
+    Object.assign(bloom, { strength: 0.5, radius: 0.35, threshold: 0.8, exposure: 1, neutral: false, grade: 0.35 });
     modeButtons.forEach((b) => { b.hidden = false; });
     skip.hidden = true;
   }

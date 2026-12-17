@@ -6,7 +6,7 @@ export function buildJubo() {
   const root = new THREE.Group();
   const bob = new THREE.Group();
   root.add(bob);
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0x3a4050, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0x262a36, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.2 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x8d9bb5, roughness: 0.5, metalness: 0.3 });
   const glow = (color, intensity = 2.5) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity });
   const cyan = glow(0x6ff0ff), orange = glow(0xff9a4a, 2);
@@ -68,7 +68,7 @@ export function buildJubo() {
   bob.add(flame);
 
   const all = [];
-  root.traverse((o) => { if (o.isMesh) all.push(o); });
+  root.traverse((o) => { if (o.isMesh) { all.push(o); o.castShadow = o.material.blending !== THREE.AdditiveBlending; } });
   let talking = false, nextBlink = 2;
 
   return {

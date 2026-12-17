@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { CHAPTERS } from './chapters.js';
 import { createGuide } from './guide.js';
 
@@ -17,6 +18,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 view.prepend(renderer.domElement);
 renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 // Scenes that ask for bloom render through a composer with filmic tone mapping.
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(new THREE.Scene(), null);
@@ -24,6 +27,27 @@ const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.9
 composer.addPass(renderPass);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+// Final grade, in display space: cool shadows, warm highlights, a gentle S-curve, vignette and film grain.
+const gradePass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, amount: { value: 0 }, time: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float amount, time; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(.299, .587, .114));
+      c += vec3(-.03, -.005, .06) * (1. - l) * (1. - l) * amount;
+      c += vec3(.05, .02, -.035) * l * l * amount;
+      c = mix(c, c * c * (3. - 2. * c), .3 * amount);
+      c = mix(vec3(dot(c, vec3(.299, .587, .114))), c, 1. - .06 * amount);
+      vec2 q = vUv - .5;
+      c *= 1. - dot(q, q) * .75 * amount;
+      c += (hash(vUv * 1200. + fract(time) * 50.) - .5) * .035 * amount;
+      gl_FragColor = vec4(c, 1.);
+    }`,
+});
+composer.addPass(gradePass);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -108,7 +132,7 @@ async function open(chapter) {
   camera.near = 0.01;
   camera.far = 2000;
   camera.updateProjectionMatrix();
-  const { update, pick, bloom } = build({ scene, ui, label, camera, controls });
+  const { update, pick, bloom } = build({ scene, ui, label, camera, controls, renderer });
 
   current = {
     scene, labels, update, pick, bloom,
@@ -149,7 +173,9 @@ renderer.setAnimationLoop((now) => {
   if (!current) return;
   current.update?.(dt, clock.getElapsed());
   if (current.bloom) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = current.bloom.neutral ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    gradePass.uniforms.amount.value = current.bloom.grade ?? 0;
+    gradePass.uniforms.time.value = now / 1000;
     renderer.toneMappingExposure = current.bloom.exposure ?? 1;
     renderPass.scene = current.scene;
     renderPass.camera = camera;
