@@ -5,7 +5,7 @@
 **The Sun and Parker Solar Probe**
 - Closest approach about 6.1 million km above the surface at about 692,000 km/h: NASA and JHU APL, December 2024.
 - Heat shield estimated at about 870 to 930 °C at closest approach: NASA, June 2025.
-- Probe proportions approximate, from NASA/APL fact sheets. Orbit modelled as a fixed ellipse (no Venus flybys).
+- Probe proportions approximate, from NASA/APL fact sheets and cleanroom photos: 2.3 m shield (11.4 cm thick, white ceramic face, carbon-composite body) on a carbon-tube truss; hexagonal body in insulation blankets; two water-cooled solar array wings; four radiators; Solar Probe Cup past the shield edge; four ~2 m FIELDS antennas; WISPR camera; high-gain dish; ~3.5 m magnetometer boom. Instrument placement is approximate. Orbit modelled as a fixed ellipse (no Venus flybys).
 - Seven Venus gravity assists, the first on Oct 3, 2018, which cut Parker's speed by about 10%, and the last on Nov 6, 2024. Source: NASA, "Parker Solar Probe Changed the Game Before it Even Launched"; APL news release, Nov 8, 2024.
 
 ## Opening challenge ("get it into the Sun")

@@ -15,7 +15,7 @@ const HUD_CSS = `
 
 export function buildSunStop({ scene, ui, camera, controls }) {
   stars(scene, 3000, 30000);
-  scene.add(new THREE.AmbientLight(0x404858, 0.6));
+  scene.add(new THREE.AmbientLight(0x404858, 0.35));
   const t = { now: -14 * DAY, speed: 2 * DAY };   // simulated seconds; start two weeks before closest approach
   const state = { view: 'ride' };
 
@@ -27,10 +27,19 @@ export function buildSunStop({ scene, ui, camera, controls }) {
   const sun = buildSunBody();
   ride.add(sun.group);
   const sunlight = new THREE.DirectionalLight(0xfff1dc, 3);
-  const fill = new THREE.DirectionalLight(0x8fa4d8, 0.7);
-  fill.position.set(-1, 0.6, -1.2);
-  ride.add(fill);
+  // Everything behind the shield is in shade, so two soft fills (no shadows) keep the shapes readable.
+  const fill = new THREE.DirectionalLight(0xc9d6ff, 1.9);
+  fill.position.set(-1, 0.8, -1.2);
+  const bounce = new THREE.DirectionalLight(0xffcf9e, 0.8);
+  bounce.position.set(1.2, -0.6, -0.4);
+  ride.add(fill, bounce);
   sunlight.position.set(0, 0, 50);
+  // The shield's shadow is the point of the whole design, so the Sun casts a real one.
+  sunlight.castShadow = true;
+  Object.assign(sunlight.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 40, far: 60 });
+  sunlight.shadow.mapSize.set(2048, 2048);
+  sunlight.shadow.bias = -0.0004;
+  sunlight.shadow.normalBias = 0.015;
   ride.add(sunlight);
   const SUN_DIST = 9000;   // scene units from the probe; the Sun is scaled so its apparent size is exact
   sun.group.position.set(0, 0, SUN_DIST);
