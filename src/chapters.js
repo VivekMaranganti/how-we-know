@@ -8,7 +8,7 @@ export const CHAPTERS = [
     what: 'Every large quake sends waves through the whole planet, and stations worldwide time their arrival.',
     how: 'Arrival times show how fast the waves traveled at each depth. Sudden changes in speed mark boundaries.',
     unknown: 'Fine structure deep down. Quakes and stations are unevenly placed, so parts of the interior are barely sampled.' },
-  { id: 'sun', name: 'Sun', title: 'Inside the Sun', load: () => import('./scenes/sun.js').then((m) => m.buildSun), camera: [1.7, 1.1, 2.9],
+  { id: 'sun', name: 'Sun', title: 'Inside the Sun', load: () => import('./scenes/sunstop.js').then((m) => m.buildSunStop), camera: [1.7, 1.1, 2.9],
     what: 'A fusion core, a zone where energy moves as light, a churning outer zone and a thin visible surface.',
     how: 'Helioseismology (reading the Sun’s vibrations), neutrinos straight from the core, and spectra of its light.',
     unknown: 'Why the corona, the thin outer atmosphere, is over a million degrees when the surface below is about 5,500 °C. Magnetic waves and many tiny flares are the leading suspects.' },
