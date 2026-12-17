@@ -196,7 +196,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   setWedge(0);
 
   // --- Opening: standing in a field, then flying up to see the whole planet. ---
-  const groundSun = new THREE.Vector3(0.35, 0.85, -0.4).normalize();
+  const groundSun = new THREE.Vector3(0.45, 0.8, -0.55).normalize();
   const ground = buildGround(groundSun);
   scene.add(ground.group);
   // Jubo stands in the field with you, a few metres ahead and to the left.
@@ -211,7 +211,7 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
   const fade = Object.assign(document.createElement('div'), { style: 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none' });
   document.getElementById('labels').append(fade);
 
-  const bloom = { strength: 0, radius: 0.4, threshold: 1, exposure: 1, neutral: true, grade: 0.15 };
+  const bloom = { strength: 0, radius: 0.5, threshold: 1, exposure: 1, neutral: true, grade: 0.3 };
   const eye = new THREE.Vector3(0, heightAt(0, 0) + 1.7, 0);
   const spaceView = new THREE.Vector3(1.7, 1.1, 2.9);
   let stage = 'ground', flight = 0;
@@ -229,8 +229,8 @@ export function buildEarth({ scene, ui, label, camera, controls }) {
     look(0.05);
     // Dragging looks around instead of orbiting.
     Object.assign(controls, { enableZoom: false, enablePan: false, rotateSpeed: -0.35, minPolarAngle: 1.2, maxPolarAngle: 2.05 });
-    Object.assign(bloom, { strength: 0, radius: 0.4, threshold: 1, exposure: 1, neutral: true, grade: 0.15 });
-    scene.fog = new THREE.FogExp2(FOG, 0.00016);
+    Object.assign(bloom, { strength: 0, radius: 0.5, threshold: 1, exposure: 1, neutral: true, grade: 0.3 });
+    scene.fog = new THREE.FogExp2(FOG, 0.0002);
     modeButtons.forEach((b) => { b.hidden = true; });
     skip.hidden = false;
     ui.show('On the ground', 'Drag to look around.');
