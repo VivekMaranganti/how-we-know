@@ -5,6 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How We Know</title>
   <link rel="icon" href="data:,">
+  <script>
+    // After a deploy, a browser can hold an old copy of this page whose script files no longer exist.
+    // If any script or stylesheet fails to load, reload once from a fresh address so the cache is skipped.
+    (function () {
+      var KEY = 'hwk-fresh-reload';
+      function fresh() {
+        if (sessionStorage.getItem(KEY)) return;
+        sessionStorage.setItem(KEY, '1');
+        var u = new URL(location.href);
+        u.searchParams.set('v', Date.now());
+        location.replace(u.href);
+      }
+      window.__freshReload = fresh;
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) fresh();
+      }, true);
+      addEventListener('unhandledrejection', function (e) {
+        var m = String(e.reason && e.reason.message || e.reason);
+        if (/module script failed|dynamically imported module|error loading dynamically|Unable to preload/i.test(m)) fresh();
+      });
+    })();
+  </script>
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>

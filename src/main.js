@@ -11,6 +11,14 @@ import { createGuide } from './guide.js';
 import { createGuide3D } from './guide3d.js';
 
 const view = document.getElementById('view');
+// Vite reports a failed preload this way; treat it like any missing file.
+addEventListener('vite:preloadError', () => window.__freshReload?.());
+// Once the page has loaded fine, drop the cache-busting marker and allow a future fresh reload.
+addEventListener('load', () => {
+  setTimeout(() => sessionStorage.removeItem('hwk-fresh-reload'), 3000);
+  const u = new URL(location.href);
+  if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u.href); }
+});
 // Scene controls float over the view; there is no side panel.
 const tools = Object.assign(document.createElement('div'), { id: 'tools' });
 const nav = document.getElementById('nav');
@@ -100,7 +108,16 @@ function makeUi() {
 let token = 0;
 async function open(chapter) {
   const mine = ++token;
-  const build = await chapter.load();
+  // Record where we're going first: if this chapter's file turns out to be missing, the fresh reload lands here.
+  history.replaceState(null, '', `#${chapter.id}`);
+  let build;
+  try {
+    build = await chapter.load();
+  } catch (err) {
+    // The file for this chapter is gone (the site was updated since this page loaded): fetch a fresh copy.
+    window.__freshReload?.();
+    throw err;
+  }
   if (mine !== token) return;
   current?.dispose();
   labelLayer.replaceChildren();
