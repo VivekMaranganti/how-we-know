@@ -140,10 +140,18 @@ export function buildParker({ sunAhead = true } = {}) {
   const root = new THREE.Group();
   const tag = (obj, part) => { obj.traverse((o) => { o.userData.part = part; }); return obj; };
   const mesh = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
+  const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
   const rod = (from, to, r, m, parent, seg = 8) => {
     const o = mesh(new THREE.CylinderGeometry(r, r, from.distanceTo(to), seg), m, parent);
     o.position.copy(from).lerp(to, 0.5);
     o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    o.userData.rod = true;
+    // Thin rods are nearly impossible to tap, so each gets a fatter, invisible hit zone.
+    if (r < 0.03) {
+      const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, from.distanceTo(to), 6), proxyMat);
+      hit.userData.proxy = true;
+      o.add(hit);
+    }
     return o;
   };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -291,9 +299,35 @@ export function buildParker({ sunAhead = true } = {}) {
   whips.traverse((o) => { o.castShadow = false; });
   boom.traverse((o) => { o.castShadow = false; });
 
+  // --- Selection: a cyan glow laid over every mesh of one part. ---
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0x6ff0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const byPart = {};
+  root.traverse((o) => { if (o.isMesh && o.userData.part && !o.userData.proxy) (byPart[o.userData.part] ??= []).push(o); });
+  let overlays = [];
+  const box = new THREE.Box3();
+
   return {
     root,
     parts: PARTS,
+    order: ['shield', 'bus', 'arrays', 'radiators', 'cup', 'antennas', 'wispr', 'dish', 'boom'],
+    /** Highlight one part (or none). */
+    select(part) {
+      overlays.forEach((o) => o.removeFromParent());
+      overlays = (byPart[part] ?? []).map((m) => {
+        const o = new THREE.Mesh(m.geometry, hlMat);
+        o.userData.part = part;
+        if (m.userData.rod) o.scale.set(3, 1, 3);   // make thin rods' glow visible
+        m.add(o);
+        return o;
+      });
+    },
+    /** World-space centre of a part. */
+    center(part, out = new THREE.Vector3()) {
+      box.makeEmpty();
+      for (const m of byPart[part] ?? []) box.expandByObject(m);
+      return box.getCenter(out);
+    },
+    pulse(time) { hlMat.opacity = 0.28 + 0.14 * Math.sin(time * 4); },
     /** fold: 0 = arrays fully out, 1 = swung back into the shadow. heat: 0..1 glow on the shield front. */
     set(fold, heat) {
       for (const { pivot, s } of wings) pivot.rotation.y = s * fold * 1.15;

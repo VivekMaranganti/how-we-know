@@ -7,13 +7,17 @@ import { orbit, stateAt, shieldTemp, PARKER, R_SUN, AU } from '../physics/kepler
 const ORBIT = orbit(PARKER);
 const DAY = 86400;
 const HUD_CSS = `
+.parts{display:flex;align-items:center;gap:6px;width:100%;margin-top:4px}
+.parts span{flex:1;text-align:center;color:#eaf6ff;font-size:14px}
+.parts button{min-width:40px;min-height:40px;font-size:20px;line-height:1}
+.part-tag{position:absolute;transform:translate(-50%,-150%);padding:3px 10px;border-radius:999px;background:rgba(10,16,32,.6);border:1px solid rgba(111,240,255,.6);color:#6ff0ff;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 0 12px rgba(111,240,255,.3);pointer-events:none;white-space:nowrap;backdrop-filter:blur(6px)}
 .hud{position:absolute;left:14px;top:14px;display:grid;grid-template-columns:auto auto;gap:2px 14px;padding:10px 14px;border-radius:12px;background:#0b0e18cc;backdrop-filter:blur(6px);font:13px/1.5 system-ui,sans-serif;color:#cfd6e6;pointer-events:none}
 .hud b{font:600 17px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;text-align:right}
 .hud span{align-self:center}
 .hud .hot{color:#ffb070}
 @media (max-width:600px){.hud{font-size:11px;padding:8px 10px}.hud b{font-size:14px}}`;
 
-export function buildSunStop({ scene, ui, camera, controls }) {
+export function buildSunStop({ scene, ui, camera, controls, renderer }) {
   stars(scene, 3000, 30000);
   scene.add(new THREE.AmbientLight(0x404858, 0.35));
   const t = { now: -14 * DAY, speed: 2 * DAY };   // simulated seconds; start two weeks before closest approach
@@ -93,6 +97,13 @@ export function buildSunStop({ scene, ui, camera, controls }) {
   ui.button('Ride along', () => setView('ride'), 'view').ariaPressed = 'true';
   ui.button('Orbit map', () => setView('map'), 'view');
   ui.button('Skip to closest pass', () => { t.now = -1.5 * DAY; t.speed = 0.25 * DAY; ui.say('Here it comes. Watch the speed.'); }, 'jump');
+  // Parts: step through them one by one, or tap them on the model.
+  const stepper = Object.assign(document.createElement('div'), { className: 'parts' });
+  stepper.innerHTML = '<button type="button" aria-label="Previous part">‹</button><span>Tap a part</span><button type="button" aria-label="Next part">›</button>';
+  const [prevB, nextB] = stepper.querySelectorAll('button'), stepName = stepper.querySelector('span');
+  prevB.onclick = () => stepPart(-1);
+  nextB.onclick = () => stepPart(1);
+  ui.controlsBox.append(stepper);
   ui.slider('Time', 0, 4, 1, 2, (v) => { t.speed = [0.05, 0.25, 2, 6, 15][v] * DAY; return ['1 hour/s', '6 hours/s', '2 days/s', '6 days/s', '15 days/s'][v]; });
 
   function setView(v) {
@@ -119,6 +130,39 @@ export function buildSunStop({ scene, ui, camera, controls }) {
     'Every pass stole a little of its sideways speed, and each orbit dipped closer.',
     'Drag to look around it. Tap any part.');
 
+  // --- Selecting parts ---
+  const partTag = Object.assign(document.createElement('div'), { className: 'part-tag', hidden: true });
+  document.getElementById('labels').append(partTag);
+  let selected = null, focusT = 0;
+  const focus = new THREE.Vector3(), partPos = new THREE.Vector3();
+  function selectPart(id) {
+    selected = id;
+    probe.select(id);
+    partTag.hidden = !id;
+    stepName.textContent = id ? probe.parts[id].name : 'Tap a part';
+    if (!id) return;
+    if (state.view !== 'ride') setView('ride');
+    partTag.textContent = probe.parts[id].name;
+    ui.say(probe.parts[id].line);
+    probe.center(id, focus);
+    focusT = 1.2;   // ease the camera's focus onto the part
+  }
+  function stepPart(d) {
+    const order = probe.order, i = order.indexOf(selected);
+    selectPart(order[(i + d + order.length) % order.length] ?? order[0]);
+  }
+  const partAt = (ray) => ray.intersectObject(probe.root, true)[0]?.object.userData.part ?? null;
+  // Hover (mouse only): the cursor tells you a part can be picked.
+  const canvas = renderer.domElement, hoverRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function hover(e) {
+    if (e.pointerType !== 'mouse' || state.view !== 'ride' || e.buttons) return;
+    const r = canvas.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    hoverRay.setFromCamera(ndc, camera);
+    canvas.style.cursor = partAt(hoverRay) ? 'pointer' : '';
+  }
+  canvas.addEventListener('pointermove', hover);
+
   const v3 = new THREE.Vector3();
   let lastHud = 0;
   return {
@@ -144,6 +188,19 @@ export function buildSunStop({ scene, ui, camera, controls }) {
       windGeo.attributes.position.needsUpdate = true;
 
       dot.position.set(s.x / R_SUN, 0, -s.y / R_SUN);
+
+      probe.pulse(time);
+      if (focusT > 0) {
+        focusT -= dt;
+        controls.target.lerp(focus, Math.min(1, dt * 4));
+      }
+      if (selected && state.view === 'ride') {
+        probe.center(selected, partPos).project(camera);
+        const view = document.getElementById('view');
+        partTag.hidden = partPos.z > 1;
+        partTag.style.left = `${(partPos.x + 1) / 2 * view.clientWidth}px`;
+        partTag.style.top = `${(1 - partPos.y) / 2 * view.clientHeight}px`;
+      } else partTag.hidden = true;
       if (state.view === 'map') {
         const view = document.getElementById('view');
         for (const l of mapLabels) {
@@ -163,9 +220,11 @@ export function buildSunStop({ scene, ui, camera, controls }) {
     },
     pick(ray) {
       if (state.view !== 'ride') return;
-      const hit = ray.intersectObject(probe.root, true)[0];
-      const part = hit?.object.userData.part;
-      if (part) ui.say(probe.parts[part].line);
+      selectPart(partAt(ray));
+    },
+    cleanup() {
+      canvas.removeEventListener('pointermove', hover);
+      canvas.style.cursor = '';
     },
   };
 }
