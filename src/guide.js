@@ -25,17 +25,22 @@ const SPRITE = `
 </svg>`;
 
 const STYLE = `
-#jubo{position:absolute;left:14px;bottom:14px;display:flex;align-items:flex-end;gap:10px;max-width:min(440px,calc(100% - 28px));z-index:5;pointer-events:none}
+#jubo{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:14px;padding:0 20px 18px;z-index:5;pointer-events:none;
+  background:linear-gradient(to top,rgba(3,5,10,.78) 0,rgba(3,5,10,.5) 45%,rgba(3,5,10,0) 100%);padding-top:72px;transition:opacity .5s}
 #jubo[hidden]{display:none}
-#jubo .jb-bot{width:92px;flex:none;cursor:pointer;pointer-events:auto;animation:jb-float 3s ease-in-out infinite;filter:drop-shadow(0 6px 14px #000a)}
+#jubo .jb-bot{width:76px;flex:none;cursor:pointer;pointer-events:auto;animation:jb-float 3s ease-in-out infinite;filter:drop-shadow(0 6px 14px #000a)}
 #jubo .jb-bot svg{width:100%;display:block;overflow:visible}
-#jubo .jb-bubble{position:relative;margin-bottom:58px;background:rgba(10,16,32,.55);-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%);color:#eaf6ff;border:1px solid rgba(111,240,255,.42);border-radius:16px;padding:11px 14px 12px;font-size:15px;line-height:1.45;cursor:pointer;pointer-events:auto;box-shadow:0 0 18px rgba(111,240,255,.2),inset 0 0 16px rgba(111,240,255,.07);text-shadow:0 1px 2px rgba(0,0,0,.5);min-height:44px}
-#jubo .jb-bubble::before{content:"";position:absolute;left:-7px;bottom:16px;width:12px;height:12px;background:rgba(10,16,32,.55);border-left:1px solid rgba(111,240,255,.42);border-bottom:1px solid rgba(111,240,255,.42);transform:rotate(45deg);clip-path:polygon(0 0,0 100%,100% 100%)}
-#jubo .jb-name{display:block;font-size:12px;font-weight:700;color:#6ff0ff;margin-bottom:2px;letter-spacing:.02em}
-#jubo .jb-choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#jubo .jb-choices:empty{display:none}
-#jubo .jb-choices button{background:rgba(111,240,255,.08);color:#eaf6ff;border:1px solid rgba(111,240,255,.5);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
-#jubo .jb-choices button:hover,#jubo .jb-choices button:focus-visible{background:rgba(111,240,255,.22);box-shadow:0 0 12px rgba(111,240,255,.35);outline:none}
-#jubo .jb-next{display:block;text-align:right;font-size:12px;color:rgba(234,246,255,.55);margin-top:4px}
+#jubo .jb-bubble{max-width:46ch;margin-bottom:12px;color:#f2f6ff;font-size:19px;line-height:1.45;pointer-events:auto;cursor:pointer;
+  text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 18px rgba(0,0,0,.7);transition:opacity .5s,transform .5s}
+#jubo .jb-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#jubo .jb-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#jubo .jb-choices:empty{display:none}
+#jubo .jb-choices button{background:rgba(111,240,255,.1);color:#f2f6ff;border:1px solid rgba(111,240,255,.55);border-radius:999px;padding:8px 18px;font:inherit;font-size:16px;min-height:42px;cursor:pointer;text-shadow:none;backdrop-filter:blur(6px)}
+#jubo .jb-choices button:hover,#jubo .jb-choices button:focus-visible{background:rgba(111,240,255,.24);box-shadow:0 0 14px rgba(111,240,255,.35);outline:none}
+#jubo .jb-next{display:inline-block;width:0;height:0;margin-left:8px;vertical-align:middle;border:6px solid transparent;border-top:7px solid #6ff0ff;border-bottom:0;animation:jb-nudge 1.2s ease-in-out infinite}
+#jubo .jb-next:empty{display:none}
+#jubo.resting{background:none}
+#jubo.resting .jb-bubble{opacity:0;transform:translateY(6px);pointer-events:none}
+@keyframes jb-nudge{50%{transform:translateY(3px)}}
 #jubo .jb-eyes{transform-origin:60px 47px;animation:jb-blink 4.5s infinite}
 #jubo .jb-bulb,#jubo .jb-chest{animation:jb-pulse 1.6s ease-in-out infinite}
 #jubo .jb-bulb-glow{animation:jb-pulse 1.6s ease-in-out infinite;transform-origin:60px 7px}
@@ -49,9 +54,9 @@ const STYLE = `
 @keyframes jb-flicker{to{transform:scaleY(.75)}}
 @keyframes jb-talk{to{d:path("M54 58 Q60 68 66 58")}}
 @keyframes jb-wave{from{transform:rotate(0)}to{transform:rotate(-35deg)}}
-#jubo.placed{bottom:auto;transform:translateY(-100%)}#jubo.placed .jb-bot{display:none}#jubo.placed .jb-bubble{margin-bottom:0}
-#jubo.placed .jb-bubble::before{bottom:14px}
-@media (max-width:800px){#jubo .jb-bot{width:64px}#jubo .jb-bubble{font-size:14px;margin-bottom:40px}}
+#jubo.placed .jb-bot{display:none}
+@media (max-width:800px){#jubo{padding:56px 14px 14px;gap:10px}#jubo .jb-bot{width:58px}#jubo .jb-bubble{font-size:16.5px;margin-bottom:6px}}
+@media (prefers-reduced-motion:reduce){#jubo .jb-next{animation:none}}
 @media (prefers-reduced-motion:reduce){#jubo *{animation:none!important}}
 `;
 
@@ -63,7 +68,7 @@ export function createGuide(container) {
   container.append(root);
   const text = root.querySelector('.jb-text'), next = root.querySelector('.jb-next'), choices = root.querySelector('.jb-choices');
 
-  let lines = [], index = 0, shown = 0, timer = 0;
+  let lines = [], index = 0, shown = 0, timer = 0, restTimer = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // A line is a string, or { text, choices: [{ label, pick }], on() }.
@@ -81,7 +86,13 @@ export function createGuide(container) {
         return b;
       }));
     }
-    next.textContent = typing || options.length ? '' : index < lines.length - 1 ? 'Tap for more ›' : '';
+    const more = !typing && !options.length && index < lines.length - 1;
+    next.textContent = more ? ' ' : '';
+    next.setAttribute('aria-label', more ? 'Tap for more' : '');
+    // Once the last line is read (and asks nothing), the subtitle fades out after a while; tap Jubo to bring it back.
+    clearTimeout(restTimer);
+    root.classList.remove('resting');
+    if (!typing && !options.length && index === lines.length - 1) restTimer = setTimeout(() => root.classList.add('resting'), 6000);
   }
   function type() {
     clearInterval(timer);
@@ -103,7 +114,8 @@ export function createGuide(container) {
     if (index < lines.length - 1) { index++; type(); }
   }
   root.querySelector('.jb-bubble').onclick = advance;
-  root.querySelector('.jb-bot').onclick = advance;
+  const wake = () => { if (root.classList.contains('resting')) render(); else advance(); };
+  root.querySelector('.jb-bot').onclick = wake;
   root.querySelector('.jb-bot').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); } };
 
   return {
@@ -113,18 +125,15 @@ export function createGuide(container) {
       root.hidden = lines.length === 0;
       type();
     },
-    hide() { clearInterval(timer); root.hidden = true; this.unplace(); },
-    advance,
+    hide() { clearInterval(timer); clearTimeout(restTimer); root.hidden = true; this.unplace(); },
+    advance: wake,
     get talking() { return root.classList.contains('talking'); },
     get shown() { return !root.hidden; },
     // Anchor the bubble at a pixel position in the view (its bottom-left corner); null goes back to the corner sprite.
-    place(x, y) {
+    place(x) {
       root.classList.add('placed');
-      const room = container.clientWidth - x - 12;
-      root.style.left = `${Math.max(8, x)}px`;
-      root.style.top = `${y}px`;
-      root.style.maxWidth = `${Math.max(200, Math.min(440, room))}px`;
+      root.style.paddingLeft = `${Math.max(8, x)}px`;
     },
-    unplace() { root.classList.remove('placed'); root.style.left = root.style.top = root.style.maxWidth = ''; },
+    unplace() { root.classList.remove('placed'); root.style.paddingLeft = ''; },
   };
 }

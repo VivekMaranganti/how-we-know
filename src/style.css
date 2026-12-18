@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #05060a; color: #dfe3ee; font: 15px/1.55 system-ui, sans-serif; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #05060a; color: #dfe3ee; font: 15px/1.55 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif; }
 nav { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid #1d2130; overflow-x: auto; scrollbar-width: thin; }
 nav button { flex: none; }
 button { background: #12151f; color: inherit; border: 1px solid #272c3d; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
@@ -7,10 +7,10 @@ button:hover, button[aria-pressed="true"] { border-color: #8fa8ff; }
 main { flex: 1; display: flex; min-height: 0; }
 #view { flex: 1; position: relative; min-width: 0; overflow: hidden; }
 canvas { display: block; touch-action: none; }
-#tools { position: absolute; top: 12px; right: 12px; max-width: min(420px, calc(100% - 24px)); z-index: 4; }
+#tools { position: absolute; top: 14px; right: 16px; max-width: min(420px, calc(100% - 24px)); z-index: 4; }
 #tools .controls { justify-content: flex-end; margin: 0; }
 #tools .controls:not(:has(> :not([hidden]))) { display: none; }
-#tools button { background: #12151fd9; backdrop-filter: blur(6px); }
+#tools .controls > button { background: #12151fd9; backdrop-filter: blur(6px); }
 #tools label { background: #12151fd9; padding: 8px 10px; border-radius: 8px; }
 #tools h2, #tools p { display: none; }
 h1 { font-size: 22px; margin: 0 0 8px; }
@@ -20,4 +20,4 @@ p { margin: 0 0 10px; }
 input[type=range] { width: 100%; }
 #labels { position: absolute; inset: 0; pointer-events: none; }
 .label { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 12px; background: #05060acc; padding: 2px 6px; border-radius: 4px; }
-@media (max-width: 800px) { #tools { top: 8px; right: 8px; } #tools button { padding: 6px 10px; font-size: 14px; } }
+@media (max-width: 800px) { #tools { top: 10px; right: 10px; } #tools .controls > button { padding: 6px 10px; font-size: 14px; } }

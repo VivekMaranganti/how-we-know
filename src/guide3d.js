@@ -24,7 +24,7 @@ export function createGuide3D(renderer, guide, view) {
     w = view.clientWidth; h = view.clientHeight;
     Object.assign(camera, { left: 0, right: w, top: h, bottom: 0 });
     camera.updateProjectionMatrix();
-    size = w < 800 ? 66 : 92;
+    size = w < 800 ? 56 : 78;
   }
 
   return {
@@ -46,7 +46,7 @@ export function createGuide3D(renderer, guide, view) {
       jubo.root.rotation.y += (yaw - jubo.root.rotation.y) * Math.min(1, dt * 4);
       jubo.root.rotation.x += (pitch - jubo.root.rotation.x) * Math.min(1, dt * 4);
       // Speech bubble just right of his head.
-      guide.place(x + size * 0.75, h - (y + size * 0.85));
+      guide.place(x + size * 0.8);   // subtitles start just right of him
     },
     render() {
       if (!guide.shown) return;

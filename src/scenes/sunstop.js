@@ -7,15 +7,20 @@ import { orbit, stateAt, shieldTemp, PARKER, R_SUN, AU } from '../physics/kepler
 const ORBIT = orbit(PARKER);
 const DAY = 86400;
 const HUD_CSS = `
-.parts{display:flex;align-items:center;gap:6px;width:100%;margin-top:4px}
-.parts span{flex:1;text-align:center;color:#eaf6ff;font-size:14px}
-.parts button{min-width:40px;min-height:40px;font-size:20px;line-height:1}
-.part-tag{position:absolute;transform:translate(-50%,-150%);padding:3px 10px;border-radius:999px;background:rgba(10,16,32,.6);border:1px solid rgba(111,240,255,.6);color:#6ff0ff;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 0 12px rgba(111,240,255,.3);pointer-events:none;white-space:nowrap;backdrop-filter:blur(6px)}
-.hud{position:absolute;left:14px;top:14px;display:grid;grid-template-columns:auto auto;gap:2px 14px;padding:10px 14px;border-radius:12px;background:#0b0e18cc;backdrop-filter:blur(6px);font:13px/1.5 system-ui,sans-serif;color:#cfd6e6;pointer-events:none}
-.hud b{font:600 17px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;text-align:right}
-.hud span{align-self:center}
+.rail{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.seg{display:flex;align-items:stretch;border-radius:999px;background:rgba(10,14,26,.46);border:1px solid rgba(190,215,255,.16);backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);overflow:hidden}
+.seg>*+*{border-left:1px solid rgba(190,215,255,.14)}
+.seg button{background:none;border:0;border-radius:0;color:#c9d4e8;padding:0 14px;min-height:38px;font:inherit;font-size:14px;cursor:pointer}
+.seg button:hover{color:#fff;background:rgba(255,255,255,.06)}
+.seg button[aria-pressed="true"]{color:#05121a;background:#6ff0ff}
+.seg button:focus-visible{outline:2px solid #6ff0ff;outline-offset:-2px}
+.seg output,.seg .name{display:flex;align-items:center;justify-content:center;padding:0 12px;min-width:7.5em;font-size:14px;color:#f2f6ff;font-variant-numeric:tabular-nums}
+.seg .step{font-size:18px;padding:0 13px}
+.part-tag{position:absolute;transform:translate(-50%,-160%);padding:3px 11px;border-radius:999px;background:rgba(10,14,26,.55);border:1px solid rgba(111,240,255,.6);color:#6ff0ff;font-size:14px;line-height:1.4;box-shadow:0 0 14px rgba(111,240,255,.28);pointer-events:none;white-space:nowrap;backdrop-filter:blur(6px)}
+.hud{position:absolute;left:20px;top:16px;display:grid;grid-template-columns:auto auto;gap:0 16px;align-items:baseline;pointer-events:none;color:#93a3bf;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6)}
+.hud b{font-size:19px;font-weight:600;color:#f2f6ff;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .hud .hot{color:#ffb070}
-@media (max-width:600px){.hud{font-size:11px;padding:8px 10px}.hud b{font-size:14px}}`;
+@media (max-width:600px){#tools:has(.rail){top:110px}.hud{left:12px;top:10px;font-size:11px;gap:0 10px}.hud b{font-size:14.5px}.seg button{padding:0 11px;min-height:36px;font-size:13px}.seg output,.seg .name{min-width:6.5em;font-size:13px;padding:0 8px}}`;
 
 export function buildSunStop({ scene, ui, camera, controls, renderer }) {
   stars(scene, 3000, 30000);
@@ -89,25 +94,34 @@ export function buildSunStop({ scene, ui, camera, controls, renderer }) {
   // --- Readouts ---
   if (!document.getElementById('hud-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'hud-css', textContent: HUD_CSS }));
   const hud = Object.assign(document.createElement('div'), { className: 'hud' });
-  hud.innerHTML = '<span>Above the Sun</span><b data-k="dist"></b><span>Speed</span><b data-k="speed"></b><span>Heat shield</span><b data-k="temp" class="hot"></b><span>Sun looks</span><b data-k="size"></b>';
+  hud.innerHTML = '<span>Above the Sun</span><b data-k="dist"></b><span>Speed</span><b data-k="speed"></b><span>Heat shield</span><b data-k="temp" class="hot"></b><span>The Sun looks</span><b data-k="size"></b>';
   document.getElementById('labels').append(hud);
   const out = Object.fromEntries([...hud.querySelectorAll('b')].map((b) => [b.dataset.k, b]));
 
-  // --- Controls ---
-  ui.button('Ride along', () => setView('ride'), 'view').ariaPressed = 'true';
-  ui.button('Orbit map', () => setView('map'), 'view');
-  ui.button('Skip to closest pass', () => { t.now = -1.5 * DAY; t.speed = 0.25 * DAY; ui.say('Here it comes. Watch the speed.'); }, 'jump');
-  // Parts: step through them one by one, or tap them on the model.
-  const stepper = Object.assign(document.createElement('div'), { className: 'parts' });
-  stepper.innerHTML = '<button type="button" aria-label="Previous part">‹</button><span>Tap a part</span><button type="button" aria-label="Next part">›</button>';
-  const [prevB, nextB] = stepper.querySelectorAll('button'), stepName = stepper.querySelector('span');
+  // --- Controls: one slim rail, top right. ---
+  const SPEEDS = [[0.05, '1 hour/s'], [0.25, '6 hours/s'], [2, '2 days/s'], [6, '6 days/s'], [15, '15 days/s']];
+  let speedI = 2;
+  const rail = Object.assign(document.createElement('div'), { className: 'rail' });
+  rail.innerHTML = `
+    <div class="seg" role="group" aria-label="View"><button type="button" data-v="ride" aria-pressed="true">Ride along</button><button type="button" data-v="map" aria-pressed="false">Orbit map</button></div>
+    <div class="seg" role="group" aria-label="Time"><button type="button" class="step" data-t="-1" aria-label="Slower">−</button><output aria-live="polite"></output><button type="button" class="step" data-t="1" aria-label="Faster">+</button><button type="button" data-jump>Closest pass</button></div>
+    <div class="seg parts" role="group" aria-label="Parts"><button type="button" class="step" aria-label="Previous part">‹</button><span class="name">Tap a part</span><button type="button" class="step" aria-label="Next part">›</button></div>`;
+  ui.controlsBox.append(rail);
+  const viewBtns = rail.querySelectorAll('[data-v]'), speedOut = rail.querySelector('output'), partsSeg = rail.querySelector('.parts');
+  const stepName = partsSeg.querySelector('.name');
+  const setSpeed = (i) => { speedI = THREE.MathUtils.clamp(i, 0, SPEEDS.length - 1); t.speed = SPEEDS[speedI][0] * DAY; speedOut.textContent = SPEEDS[speedI][1]; };
+  setSpeed(speedI);
+  viewBtns.forEach((b) => { b.onclick = () => setView(b.dataset.v); });
+  rail.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => setSpeed(speedI + Number(b.dataset.t)); });
+  rail.querySelector('[data-jump]').onclick = () => { t.now = -1.5 * DAY; setSpeed(1); ui.say('Here it comes. Watch the speed.'); };
+  const [prevB, nextB] = partsSeg.querySelectorAll('button');
   prevB.onclick = () => stepPart(-1);
   nextB.onclick = () => stepPart(1);
-  ui.controlsBox.append(stepper);
-  ui.slider('Time', 0, 4, 1, 2, (v) => { t.speed = [0.05, 0.25, 2, 6, 15][v] * DAY; return ['1 hour/s', '6 hours/s', '2 days/s', '6 days/s', '15 days/s'][v]; });
 
   function setView(v) {
     state.view = v;
+    viewBtns.forEach((b) => { b.ariaPressed = String(b.dataset.v === v); });
+    partsSeg.hidden = v !== 'ride';
     ride.visible = v === 'ride';
     map.visible = v === 'map';
     tags.forEach((e) => { e.hidden = v !== 'map'; });
