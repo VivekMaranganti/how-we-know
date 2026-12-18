@@ -18,6 +18,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 const CSS = `
 .push{position:absolute;transform:translate(-50%,-190%);padding:4px 9px;border-radius:8px;background:rgba(10,16,32,.6);border:1px solid rgba(255,176,112,.5);color:#ffd2a8;font:600 14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
+.dist{position:absolute;top:18px;left:50%;transform:translateX(-50%);color:#ffe2b0;font:600 22px/1.2 ui-monospace,Menlo,monospace;text-shadow:0 0 12px rgba(255,170,80,.5);pointer-events:none;white-space:nowrap;transition:opacity .6s}
+.dist small{display:block;text-align:center;font-size:12px;color:#9fb3cc;letter-spacing:.06em;text-transform:uppercase}
 .hint{position:absolute;pointer-events:none;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid rgba(111,240,255,.8);animation:hint 1.6s ease-out infinite}
 @keyframes hint{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.6);opacity:0}}
 #view{touch-action:none}
@@ -58,7 +60,11 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
 
   // The Sun, drawn as big as Parker's closest distance: reaching the glow counts as making it.
   const sun = buildSunBody();
-  sun.group.scale.setScalar(CORONA / 1.6);
+  // Drawn at its true size (radius 0.00465 AU) for the flight, so it starts as a dot; at game size
+  // (as big as Parker's closest distance) for the challenge.
+  const SUN_TRUE = 0.00465, SUN_GAME = CORONA / 1.6;
+  let sunScale = SUN_TRUE;
+  sun.group.scale.setScalar(sunScale);
   scene.add(sun.group);
   const ring = (r, color, opacity) => {
     const pts = [];
@@ -67,6 +73,12 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   };
   scene.add(ring(0.387, 0x8b8f99, 0.25), ring(0.723, 0xd9b77a, 0.3), ring(1, 0x5ea8ff, 0.35));
 
+  const ARC_N = 160, arcPos = new Float32Array(ARC_N * 3);
+  const arc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.9 }));
+  arc.geometry.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
+  arc.geometry.setDrawRange(0, 0);
+  arc.frustumCulled = false;
+  scene.add(arc);
   const earth = buildGlobe(new THREE.Vector3(-1, 0, 0));
   earth.group.scale.setScalar(0.035);
   scene.add(earth.group);
@@ -90,27 +102,30 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   scene.add(velArrow, pushArrow, resultArrow);
   const pushTag = Object.assign(document.createElement('div'), { className: 'push', hidden: true });
   const hint = Object.assign(document.createElement('div'), { className: 'hint', hidden: true });
-  layer.append(pushTag, hint);
+  const dist = Object.assign(document.createElement('div'), { className: 'dist', hidden: true });
+  layer.append(pushTag, hint, dist);
 
   controls.enabled = false;
   camera.near = 0.0005; camera.far = 2000; camera.updateProjectionMatrix();
 
   const world = (st, out = new THREE.Vector3()) => out.set(st.x, 0, -st.y);
-  const earthAngle0 = 2.2;
-  let earthAngle = earthAngle0;
+  // Earth starts here for the intro, then travels along its orbit to where the launch happens.
+  const A_START = 0.9, A_LAUNCH = A_START + 1.4, ORBIT_SECS = 5.5;
+  let earthAngle = A_START;
   const earthAt = (a) => ({ x: Math.cos(a), y: Math.sin(a), vx: -Math.sin(a) * EARTH_SPEED, vy: Math.cos(a) * EARTH_SPEED });
   const startState = () => earthAt(earthAngle + 0.05);
 
   let mode = 'earth', attempts = 0, showVelocity = false, s = startState(), simDays = 0, trailN = 0, passedClosest = false, lastPush = 0, puffT = 9;
   let drag = null, aimT = 0;
-  const parked = () => mode === 'earth' || mode === 'system' || mode === 'aim';
+  const parked = () => mode === 'earth' || mode === 'toSun' || mode === 'aim';
   const launchFrame = { u: new THREE.Vector3(1, 0, 0), t: new THREE.Vector3(0, 0, -1) };
 
   function reset() {
     mode = 'aim';
+    dist.hidden = true;
     aimT = 0;
     ui.guide.hide();
-    earthAngle = earthAngle0;
+    earthAngle = A_LAUNCH;
     s = startState();
     trailN = 0;
     trail.geometry.setDrawRange(0, 0);
@@ -241,13 +256,28 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   view.addEventListener('pointerup', up);
   view.addEventListener('pointercancel', up);
 
-  // Placeholder lines. Each one moves the camera: Earth, then out to the Sun, then in to the probe.
-  ui.say({ text: 'Hi, I’m Jubo. That’s home.', on: () => { mode = 'earth'; } },
-    { text: 'And way over there, that’s the Sun.', on: () => { mode = 'system'; } },
-    { text: 'See the probe parked next to Earth? Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
+  // --- The intro, in camera moves. Placeholder lines; each one drives the next shot. ---
+  // 1. Close on Earth.  2. Turn around and fly all the way to the Sun.  3. Pull back out and watch Earth
+  // travel along its orbit until it stops.  4. Zoom in on the probe for the launch.
+  const fly = { t: 0, pos0: new THREE.Vector3(), yaw0: 0, pitch0: 0, done: false };
+  const TURN = 1.8, TRAVEL = 7;
+  let sysT = 0, sysDone = false;
+  function startFlight() {
+    mode = 'toSun';
+    fly.t = 0; fly.done = false;
+    fly.pos0.copy(camera.position);
+    const d = look.copy(controls.target).sub(camera.position).normalize();
+    fly.yaw0 = Math.atan2(d.x, d.z); fly.pitch0 = Math.asin(d.y);
+  }
+  function startOrbit() { mode = 'system'; sysT = 0; sysDone = false; dist.style.opacity = 0; }
+  function challenge() {
+    ui.say({ text: 'See the probe parked next to Earth? Your job: get it into the Sun.', choices: [{ label: 'Easy', pick: () => {
       reset();
       ui.say('Drag in the direction you want to push it. Longer drag, harder push. Let go to fire.');
     } }] });
+  }
+  ui.say({ text: 'Hi, I’m Jubo. That’s home.', on: () => { mode = 'earth'; } },
+    { text: 'See that tiny dot? That’s the Sun. Let’s go there.', on: startFlight });
 
   // --- Camera rig: each mode has a shot; the camera eases toward it. ---
   const want = { pos: new THREE.Vector3(), target: new THREE.Vector3() }, look = new THREE.Vector3();
@@ -258,15 +288,34 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
     const u = tmp.u.copy(P).normalize(), t = tmp.t.set(s.vx, 0, -s.vy);
     if (t.lengthSq() < 1e-12) t.copy(launchFrame.t); else t.normalize();
     const E = earth.group.position, uE = look.copy(E).normalize();
-    if (mode === 'earth') {
+    if (mode === 'toSun') {
+      // Turn from Earth to face the Sun, then fly the whole way, slow-fast-slow.
+      const toEnd = tmp.d.set(Math.cos(A_START), 0, -Math.sin(A_START));   // Sun → Earth direction
+      const end = look.copy(toEnd).multiplyScalar(0.026).addScaledVector(UP, 0.004);
+      const b = THREE.MathUtils.clamp((fly.t - TURN * 0.7) / TRAVEL, 0, 1);
+      const e = b < 0.5 ? 4 * b * b * b : 1 - Math.pow(-2 * b + 2, 3) / 2;
+      want.pos.copy(fly.pos0).lerp(end, e);
+      // Look direction: yaw/pitch eased from "at Earth" to "at the Sun", so the turn stays level.
+      const dS = look.copy(want.pos).negate().normalize();
+      const a = THREE.MathUtils.smoothstep(fly.t, 0, TURN);
+      let dy = Math.atan2(dS.x, dS.z) - fly.yaw0;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      const yaw = fly.yaw0 + dy * a, pitch = fly.pitch0 + (Math.asin(dS.y) - fly.pitch0) * a;
+      want.target.copy(want.pos).add(look.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(0.1));
+      // The counter: how far from Earth we've come.
+      dist.hidden = b <= 0;
+      dist.style.opacity = 1;
+      dist.innerHTML = `${(e * 149.6).toFixed(1)} million km<small>from Earth</small>`;
+    } else if (mode === 'earth') {
       // Close on Earth's day side, from the Sun's direction. The probe is a speck by its edge.
       want.pos.copy(E).addScaledVector(uE, -0.085).addScaledVector(UP, 0.025).addScaledVector(t, 0.03);
       want.target.copy(E).addScaledVector(t, 0.012);
     } else if (mode === 'system') {
-      // Way out: the Sun, the inner planets' orbits, and Earth on its ring.
-      want.target.copy(E).multiplyScalar(0.45);
-      tmp.d.copy(uE).multiplyScalar(0.45).addScaledVector(UP, 1).addScaledVector(t, -0.12).normalize();
-      want.pos.copy(want.target).addScaledVector(tmp.d, 2.1);
+      // Way out, and held still, so you can watch Earth (and the probe beside it) move along its orbit.
+      const mid = (A_START + A_LAUNCH) / 2, um = tmp.d.set(Math.cos(mid), 0, -Math.sin(mid));
+      // From across the Sun, so Earth's path runs along the top of the screen, clear of Jubo.
+      want.target.copy(um).multiplyScalar(0.42);
+      want.pos.copy(want.target).addScaledVector(um.multiplyScalar(-0.55).addScaledVector(UP, 1).normalize(), 1.9);
     } else if (mode === 'aim') {
       // Back in, above and behind the probe: Earth beside it, the Sun up ahead, the direction of travel
       // running across the screen so pushing against it reads clearly.
@@ -299,7 +348,7 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
   // Test hook (dev builds only): where the probe is on screen, and where its velocity arrow points.
   if (import.meta.env.DEV) window.__start = () => {
     const tip = probe.position.clone().addScaledVector(dirOf(s.vx, s.vy), Math.hypot(s.vx, s.vy) * KMS * worldPerKms());
-    return { probe: screenOf(probe.position), tip: screenOf(tip), sun: screenOf(new THREE.Vector3()), mode, settled };
+    return { probe: screenOf(probe.position), tip: screenOf(tip), sun: screenOf(new THREE.Vector3()), mode, settled, flown: fly.done, orbited: sysDone, flyT: fly.t };
   };
 
   return {
@@ -310,12 +359,38 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       earth.update(dt);
       const days = dt * DAYS_PER_SECOND;
       // Time stands still until you fire, so the target never slides away under your finger.
-      if (!parked()) earthAngle += days * Math.sqrt(GM);
+      if (mode === 'system') {
+        // Earth runs along its orbit, leaving a trail, eases to a stop, then the challenge appears.
+        sysT += dt;
+        const f = Math.min(1, sysT / ORBIT_SECS);
+        earthAngle = A_START + (A_LAUNCH - A_START) * (f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2);
+        const n = Math.max(2, Math.round(ARC_N * (earthAngle - A_START) / (A_LAUNCH - A_START)));
+        for (let i = 0; i < n; i++) { const a = A_START + (earthAngle - A_START) * (i / (n - 1)); arcPos.set([Math.cos(a), 0, -Math.sin(a)], i * 3); }
+        arc.geometry.setDrawRange(0, n);
+        arc.geometry.attributes.position.needsUpdate = true;
+        if (f >= 1 && !sysDone) { sysDone = true; challenge(); }
+      } else if (!parked()) earthAngle += days * Math.sqrt(GM);
+      if (mode === 'toSun') {
+        fly.t += dt;
+        if (fly.t > TURN * 0.7 + TRAVEL + 0.3 && !fly.done) {
+          fly.done = true;
+          ui.say('That’s 150 million kilometres. Even light takes eight minutes to cross it.',
+            { text: 'And Earth doesn’t sit still while you look.', on: startOrbit });
+        }
+      }
       world(earthAt(earthAngle), earth.group.position);
+      // Earth is drawn bigger in the wide view so you can follow it; the trail fades once it has stopped.
+      const eGoal = mode === 'system' ? 0.075 : 0.035;
+      earth.group.scale.setScalar(earth.group.scale.x + (eGoal - earth.group.scale.x) * Math.min(1, dt * 2));
+      arc.material.opacity = mode === 'system' ? 0.9 : Math.max(0, arc.material.opacity - dt);
+      // Sun: true size for the flight, game size after, never swallowing the camera while it grows.
+      const sGoal = mode === 'earth' || mode === 'toSun' ? SUN_TRUE : SUN_GAME;
+      sunScale += (sGoal - sunScale) * Math.min(1, dt * 1.5);
+      sun.group.scale.setScalar(Math.min(sunScale, camera.position.length() * 0.3));
       earth.setSun(look.copy(earth.group.position).negate());
 
       if (mode === 'aim') aimT += dt;
-      if (parked()) {
+      if (parked() || mode === 'system') {
         s = startState();
         world(s, probe.position);
         if (showVelocity && mode === 'aim' && !drag && settled) showArrow(velArrow, s.vx, s.vy);
@@ -343,7 +418,7 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       probe.lookAt(0, 0, 0);
 
       shot();
-      const k = snapped ? 1 - Math.exp(-dt * (mode === 'flying' ? 3 : mode === 'system' ? 1.4 : 2)) : 1;
+      const k = !snapped || mode === 'toSun' ? 1 : 1 - Math.exp(-dt * (mode === 'flying' ? 3 : mode === 'system' ? 1.2 : 2));
       snapped = true;
       camera.position.lerp(want.pos, k);
       controls.target.lerp(want.target, k);
@@ -354,12 +429,12 @@ export function buildStart({ scene, ui, camera, controls, renderer }) {
       const r = rect();
       // Small next to Earth: a speck from orbit, modest up close.
       const goalPx = mode === 'aim' ? Math.min(r.height * 0.15, r.width * 0.2)
-        : mode === 'earth' || mode === 'system' ? 16
+        : mode === 'earth' || mode === 'system' || mode === 'toSun' ? 16
         : mode === 'arrived' ? Math.min(r.height * 0.2, r.width * 0.28) : 44;
       probePx += (goalPx - probePx) * Math.min(1, dt * 3);
       probe.scale.setScalar(worldPerPx(probe.position) * probePx / 3.2);
 
-      if ((mode === 'aim' && !drag && settled) || (mode === 'system' && settled)) {
+      if ((mode === 'aim' && !drag && settled) || (mode === 'system' && sysDone)) {
         const [hx, hy] = screenOf(probe.position);
         hint.style.left = `${hx}px`; hint.style.top = `${hy}px`;
         hint.hidden = false;
