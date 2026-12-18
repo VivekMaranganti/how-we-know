@@ -38,7 +38,9 @@ export function stars(scene, count = 1500, radius = 300) {
   for (let i = 0; i < count; i++) v.randomDirection().multiplyScalar(radius).toArray(pos, i * 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8890a8, size: 1, sizeAttenuation: false })));
+  const points = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8890a8, size: 1, sizeAttenuation: false }));
+  scene.add(points);
+  return points;
 }
 
 export function anchor(parent, x, y, z) {

@@ -4,16 +4,33 @@ import * as THREE from 'three';
 // Sources: NASA/JHU APL fact sheets and cleanroom photos. Shield 2.3 m across and 11.4 cm thick; body about
 // 1 m across; magnetometer boom about 3.5 m; four FIELDS antennas about 2 m long.
 
+// Where to read more. Official mission, lab and instrument-team pages only (links, nothing copied).
+const LINK = {
+  melt: { title: 'Why won’t Parker melt?', source: 'NASA', url: 'https://www.nasa.gov/missions/parker-solar-probe/traveling-to-the-sun-why-wont-parker-solar-probe-melt/' },
+  mission: { title: 'Parker Solar Probe mission', source: 'NASA', url: 'https://science.nasa.gov/mission/parker-solar-probe/' },
+  cooling: { title: 'How its solar panels stay cool', source: 'Johns Hopkins University', url: 'https://hub.jhu.edu/2017/06/23/nasa-parker-solar-probe-sun-mission-applied-physics-how-to-keep-cool' },
+  instruments: { title: 'The four science instruments', source: 'NASA', url: 'https://science.nasa.gov/mission/parker-solar-probe/parker-solar-probe-instruments/' },
+  fields: { title: 'The FIELDS instrument', source: 'UC Berkeley Space Sciences Lab', url: 'https://fields.ssl.berkeley.edu/' },
+};
+export const RESOURCES = [
+  LINK.mission,
+  LINK.instruments,
+  { title: 'NASA’s own 3D model to spin', source: 'NASA', url: 'https://science.nasa.gov/3d-resources/parker-solar-probe/' },
+  { title: 'Build a paper model', source: 'Johns Hopkins APL', url: 'https://parkersolarprobe.jhuapl.edu/Participate/Paper-Models/' },
+  { title: 'Videos and visualizations', source: 'NASA Scientific Visualization Studio', url: 'https://svs.gsfc.nasa.gov/gallery/parker-solar-probe/' },
+  { title: 'The raw science data', source: 'NASA Space Physics Data Facility', url: 'https://cdaweb.gsfc.nasa.gov/pub/data/psp/00readme.html' },
+];
+
 const PARTS = {
-  shield: { name: 'Heat shield', line: 'This shield is the only thing between the probe and the Sun. Up front it hits around 900 °C. A few centimetres behind it, the instruments sit near room temperature.' },
-  bus: { name: 'Spacecraft body', line: 'Computers, radios, batteries and four science instruments, all crammed into the shade.' },
-  arrays: { name: 'Solar panels', line: 'Too much sunlight would cook them, so near the Sun they fold back until only their tips peek out. Water runs through them to carry the heat away.' },
-  radiators: { name: 'Radiators', line: 'The water from the solar panels dumps its heat here, out into the cold of space.' },
-  cup: { name: 'Solar Probe Cup', line: 'One instrument sticks out past the shield on purpose: it catches the solar wind directly. It glows red hot and keeps working.' },
-  antennas: { name: 'Electric field antennas', line: 'Four thin antennas poke out into the sunlight to feel electric fields in the solar wind.' },
-  wispr: { name: 'WISPR camera', line: 'A camera looking sideways, past the edge of the shield, at the solar wind streaming by.' },
-  dish: { name: 'Main antenna', line: 'Sends the science home. Close to the Sun, the probe flies itself: there is no time to wait for instructions from Earth.' },
-  boom: { name: 'Magnetometer boom', line: 'Magnetic sensors on a long arm, kept far from the probe’s own electronics.' },
+  shield: { name: 'Heat shield', more: LINK.melt, line: 'This shield is the only thing between the probe and the Sun. Up front it hits around 900 °C. A few centimetres behind it, the instruments sit near room temperature.' },
+  bus: { name: 'Spacecraft body', more: LINK.mission, line: 'Computers, radios, batteries and four science instruments, all crammed into the shade.' },
+  arrays: { name: 'Solar panels', more: LINK.cooling, line: 'Too much sunlight would cook them, so near the Sun they fold back until only their tips peek out. Water runs through them to carry the heat away.' },
+  radiators: { name: 'Radiators', more: LINK.cooling, line: 'The water from the solar panels dumps its heat here, out into the cold of space.' },
+  cup: { name: 'Solar Probe Cup', more: LINK.melt, line: 'One instrument sticks out past the shield on purpose: it catches the solar wind directly. It glows red hot and keeps working.' },
+  antennas: { name: 'Electric field antennas', more: LINK.fields, line: 'Four thin antennas poke out into the sunlight to feel electric fields in the solar wind.' },
+  wispr: { name: 'WISPR camera', more: LINK.instruments, line: 'A camera looking sideways, past the edge of the shield, at the solar wind streaming by.' },
+  dish: { name: 'Main antenna', more: LINK.mission, line: 'Sends the science home. Close to the Sun, the probe flies itself: there is no time to wait for instructions from Earth.' },
+  boom: { name: 'Magnetometer boom', more: LINK.fields, line: 'Magnetic sensors on a long arm, kept far from the probe’s own electronics.' },
 };
 
 // ---------- Procedural textures (made once, shared) ----------

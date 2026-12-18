@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stars } from './common.js';
 import { buildSunBody } from './sunbody.js';
-import { buildParker } from './parker.js';
+import { buildParker, RESOURCES } from './parker.js';
 import { orbit, stateAt, shieldTemp, PARKER, R_SUN, AU } from '../physics/kepler.js';
 
 const ORBIT = orbit(PARKER);
@@ -20,10 +20,42 @@ const HUD_CSS = `
 .hud{position:absolute;left:20px;top:16px;display:grid;grid-template-columns:auto auto;gap:0 16px;align-items:baseline;pointer-events:none;color:#93a3bf;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6)}
 .hud b{font-size:19px;font-weight:600;color:#f2f6ff;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .hud .hot{color:#ffb070}
-@media (max-width:600px){#tools:has(.rail){top:110px}.hud{left:12px;top:10px;font-size:11px;gap:0 10px}.hud b{font-size:14.5px}.seg button{padding:0 11px;min-height:36px;font-size:13px}.seg output,.seg .name{min-width:6.5em;font-size:13px;padding:0 8px}}`;
+.pm{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.pm-toggle{border-radius:999px;background:rgba(10,14,26,.46);border:1px solid rgba(190,215,255,.16);backdrop-filter:blur(10px);color:#f2f6ff;padding:0 16px;min-height:38px;font:inherit;font-size:14px;cursor:pointer}
+.pm-toggle[aria-expanded="true"]{border-color:rgba(111,240,255,.5)}
+.pm-panel{width:min(300px,calc(100vw - 24px));max-height:min(540px,calc(100dvh - 330px));overflow:auto;overscroll-behavior:contain;border-radius:16px;background:rgba(10,14,26,.55);border:1px solid rgba(190,215,255,.16);backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%);scrollbar-width:thin}
+.pm-panel[hidden]{display:none}
+.pm-list{list-style:none;margin:0;padding:6px}
+.pm-list li+li{border-top:1px solid rgba(190,215,255,.08)}
+.pm-item{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;padding:10px;color:#c9d4e8;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.pm-item:hover{background:rgba(255,255,255,.06);color:#fff}
+.pm-item:focus-visible{outline:2px solid #6ff0ff;outline-offset:-2px}
+.pm-item::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;border:1.5px solid rgba(190,215,255,.45)}
+.pm-item[aria-expanded="true"]{color:#6ff0ff}
+.pm-item[aria-expanded="true"]::before{background:#6ff0ff;border-color:#6ff0ff;box-shadow:0 0 8px #6ff0ff}
+.pm-res .pm-item::before{border-radius:2px}
+.pm-body{padding:0 10px 12px 27px;font-size:14px;line-height:1.5;color:#dfe6f3}
+.pm-body[hidden]{display:none}
+.pm-body p{margin:0}
+.pm-body a{display:block;margin-top:9px;color:#6ff0ff;text-decoration:none}
+.pm-body a:hover{text-decoration:underline}
+.pm-body a small{display:block;color:#93a3bf;font-size:12px}
+.orbitmini{position:absolute;left:14px;top:130px;width:156px;height:104px;pointer-events:auto;cursor:pointer;opacity:.9}
+.orbitmini:hover{opacity:1}
+#tools:has(.pm){z-index:6}
+@media (max-width:600px){.pm-panel{max-height:calc(100dvh - 440px)}.orbitmini{left:6px;top:84px;width:120px;height:80px}#tools:has(.rail){top:110px}.hud{left:12px;top:10px;font-size:11px;gap:0 10px}.hud b{font-size:14.5px}.seg button{padding:0 11px;min-height:36px;font-size:13px}.seg output,.seg .name{min-width:6.5em;font-size:13px;padding:0 8px}}`;
 
 export function buildSunStop({ scene, ui, camera, controls, renderer }) {
-  stars(scene, 3000, 30000);
+  // The sky. In the ride-along view the probe is fixed with the Sun straight ahead, so as Parker swings
+  // around the Sun the stars wheel around it instead: slowly far out, fast at the closest pass.
+  const sky = new THREE.Group();
+  sky.matrixAutoUpdate = false;
+  scene.add(sky);
+  sky.add(stars(new THREE.Group(), 3000, 30000));
+  const bright = stars(new THREE.Group(), 260, 29000);
+  bright.material.size = 2.4;
+  bright.material.color.set(0xdfe6ff);
+  sky.add(bright);
   scene.add(new THREE.AmbientLight(0x404858, 0.35));
   const t = { now: -14 * DAY, speed: 2 * DAY };   // simulated seconds; start two weeks before closest approach
   const state = { view: 'ride' };
@@ -104,24 +136,45 @@ export function buildSunStop({ scene, ui, camera, controls, renderer }) {
   const rail = Object.assign(document.createElement('div'), { className: 'rail' });
   rail.innerHTML = `
     <div class="seg" role="group" aria-label="View"><button type="button" data-v="ride" aria-pressed="true">Ride along</button><button type="button" data-v="map" aria-pressed="false">Orbit map</button></div>
-    <div class="seg" role="group" aria-label="Time"><button type="button" class="step" data-t="-1" aria-label="Slower">−</button><output aria-live="polite"></output><button type="button" class="step" data-t="1" aria-label="Faster">+</button><button type="button" data-jump>Closest pass</button></div>
-    <div class="seg parts" role="group" aria-label="Parts"><button type="button" class="step" aria-label="Previous part">‹</button><span class="name">Tap a part</span><button type="button" class="step" aria-label="Next part">›</button></div>`;
+    <div class="seg" role="group" aria-label="Time"><button type="button" class="step" data-t="-1" aria-label="Slower">−</button><output aria-live="polite"></output><button type="button" class="step" data-t="1" aria-label="Faster">+</button><button type="button" data-jump>Closest pass</button></div>`;
   ui.controlsBox.append(rail);
-  const viewBtns = rail.querySelectorAll('[data-v]'), speedOut = rail.querySelector('output'), partsSeg = rail.querySelector('.parts');
-  const stepName = partsSeg.querySelector('.name');
+  const viewBtns = rail.querySelectorAll('[data-v]'), speedOut = rail.querySelector('output');
+
+  // Parts menu: floats under the rail. Each part expands to say what it does and highlights it on the model.
+  const menu = Object.assign(document.createElement('aside'), { className: 'pm' });
+  menu.setAttribute('aria-label', 'Parts of the spacecraft');
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const link = (l) => `<a href="${l.url}" target="_blank" rel="noopener">${esc(l.title)}<small>${esc(l.source)}</small></a>`;
+  menu.innerHTML = `<button type="button" class="pm-toggle" aria-expanded="false" aria-controls="pm-panel">Parts</button>
+    <div class="pm-panel" id="pm-panel" hidden><ul class="pm-list">
+      ${probe.order.map((id) => `<li><button type="button" class="pm-item" data-part="${id}" aria-expanded="false">${esc(probe.parts[id].name)}</button>
+        <div class="pm-body" hidden><p>${esc(probe.parts[id].line)}</p>${link(probe.parts[id].more)}</div></li>`).join('')}
+      <li class="pm-res"><button type="button" class="pm-item" data-res aria-expanded="false">Learn more about Parker</button>
+        <div class="pm-body" hidden>${RESOURCES.map(link).join('')}</div></li>
+    </ul></div>`;
+  rail.append(menu);
+  const pmToggle = menu.querySelector('.pm-toggle'), pmPanel = menu.querySelector('.pm-panel');
+  const openMenu = (open) => { pmPanel.hidden = !open; pmToggle.ariaExpanded = String(open); };
+  openMenu(innerWidth >= 800);
+  pmToggle.onclick = () => openMenu(pmPanel.hidden);
+  menu.querySelectorAll('[data-part]').forEach((b) => { b.onclick = () => selectPart(selected === b.dataset.part ? null : b.dataset.part); });
+  const resBtn = menu.querySelector('[data-res]');
+  resBtn.onclick = () => {
+    const open = resBtn.ariaExpanded !== 'true';
+    resBtn.ariaExpanded = String(open);
+    resBtn.nextElementSibling.hidden = !open;
+    if (open) resBtn.nextElementSibling.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
   const setSpeed = (i) => { speedI = THREE.MathUtils.clamp(i, 0, SPEEDS.length - 1); t.speed = SPEEDS[speedI][0] * DAY; speedOut.textContent = SPEEDS[speedI][1]; };
   setSpeed(speedI);
   viewBtns.forEach((b) => { b.onclick = () => setView(b.dataset.v); });
   rail.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => setSpeed(speedI + Number(b.dataset.t)); });
   rail.querySelector('[data-jump]').onclick = () => { t.now = -1.5 * DAY; setSpeed(1); ui.say('Here it comes. Watch the speed.'); };
-  const [prevB, nextB] = partsSeg.querySelectorAll('button');
-  prevB.onclick = () => stepPart(-1);
-  nextB.onclick = () => stepPart(1);
 
   function setView(v) {
     state.view = v;
     viewBtns.forEach((b) => { b.ariaPressed = String(b.dataset.v === v); });
-    partsSeg.hidden = v !== 'ride';
+    menu.hidden = v !== 'ride';
     ride.visible = v === 'ride';
     map.visible = v === 'map';
     tags.forEach((e) => { e.hidden = v !== 'map'; });
@@ -153,17 +206,17 @@ export function buildSunStop({ scene, ui, camera, controls, renderer }) {
     selected = id;
     probe.select(id);
     partTag.hidden = !id;
-    stepName.textContent = id ? probe.parts[id].name : 'Tap a part';
+    for (const b of menu.querySelectorAll('[data-part]')) {
+      const on = b.dataset.part === id;
+      b.ariaExpanded = String(on);
+      b.nextElementSibling.hidden = !on;
+      if (on) { openMenu(true); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
     if (!id) return;
     if (state.view !== 'ride') setView('ride');
     partTag.textContent = probe.parts[id].name;
-    ui.say(probe.parts[id].line);
     probe.center(id, focus);
     focusT = 1.2;   // ease the camera's focus onto the part
-  }
-  function stepPart(d) {
-    const order = probe.order, i = order.indexOf(selected);
-    selectPart(order[(i + d + order.length) % order.length] ?? order[0]);
   }
   const partAt = (ray) => ray.intersectObject(probe.root, true)[0]?.object.userData.part ?? null;
   // Hover (mouse only): the cursor tells you a part can be picked.
@@ -176,6 +229,25 @@ export function buildSunStop({ scene, ui, camera, controls, renderer }) {
     canvas.style.cursor = partAt(hoverRay) ? 'pointer' : '';
   }
   canvas.addEventListener('pointermove', hover);
+
+  // Mini orbit map under the readouts: where Parker is on its loop right now. Tap it for the full map.
+  const NS = 'http://www.w3.org/2000/svg', mini = document.createElementNS(NS, 'svg');
+  mini.classList.add('orbitmini');
+  mini.setAttribute('role', 'button');
+  mini.setAttribute('aria-label', 'Open the orbit map');
+  const pts = Array.from({ length: 240 }, (_, i) => stateAt(ORBIT, (i / 240) * ORBIT.period));
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), pad = 0.12 * (Math.max(...xs) - Math.min(...xs));
+  const vb = [Math.min(...xs) - pad, -(Math.max(...ys) + pad), Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad];
+  mini.setAttribute('viewBox', vb.join(' '));
+  const unit = vb[2] / 156;   // one screen pixel, in orbit units
+  const venus = 0.723 * AU;
+  mini.innerHTML = `<circle cx="0" cy="0" r="${venus}" fill="none" stroke="#d9b77a" stroke-opacity=".35" stroke-width="${unit}"/>
+    <path d="M${pts.map((p) => `${p.x} ${-p.y}`).join('L')}Z" fill="none" stroke="#9fb6d9" stroke-opacity=".7" stroke-width="${unit * 1.2}"/>
+    <circle cx="0" cy="0" r="${unit * 4}" fill="#ffb25a"/>
+    <circle class="me" r="${unit * 3.5}" fill="#6ff0ff"/>`;
+  const me = mini.querySelector('.me');
+  mini.onclick = () => setView('map');
+  document.getElementById('labels').append(mini);
 
   const v3 = new THREE.Vector3();
   let lastHud = 0;
@@ -202,6 +274,13 @@ export function buildSunStop({ scene, ui, camera, controls, renderer }) {
       windGeo.attributes.position.needsUpdate = true;
 
       dot.position.set(s.x / R_SUN, 0, -s.y / R_SUN);
+      me.setAttribute('cx', s.x); me.setAttribute('cy', -s.y);
+      // Rotate the sky into the probe's frame: Sun straight ahead (+z), orbit plane horizontal.
+      const th = Math.atan2(s.y, s.x), c = Math.cos(th), sn = Math.sin(th);
+      if (state.view === 'ride') sky.matrix.set(sn, -c, 0, 0, 0, 0, 1, 0, -c, -sn, 0, 0, 0, 0, 0, 1);
+      else sky.matrix.identity();   // the orbit map is drawn in fixed (star) axes already
+      sky.matrixWorldNeedsUpdate = true;
+      mini.style.display = state.view === 'ride' ? '' : 'none';
 
       probe.pulse(time);
       if (focusT > 0) {

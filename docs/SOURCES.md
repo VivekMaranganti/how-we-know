@@ -65,3 +65,8 @@
 - Real textures and models from https://science.nasa.gov/3d-resources/
 - A solar-cycle switch for the atmosphere, which changes decay rates several-fold.
 - A spinning (Kerr) black hole with Doppler beaming.
+
+## Learn-more links (Parker parts menu)
+Links only; no text or media copied. NASA mission and instrument pages, NASA's Parker 3D model page,
+NASA Scientific Visualization Studio gallery, NASA CDAWeb data readme, Johns Hopkins APL paper model,
+Johns Hopkins Hub (solar array cooling), UC Berkeley SSL (FIELDS). Full list in `src/scenes/parker.js`.

@@ -12,7 +12,7 @@ canvas { display: block; touch-action: none; }
 #tools .controls:not(:has(> :not([hidden]))) { display: none; }
 #tools .controls > button { background: #12151fd9; backdrop-filter: blur(6px); }
 #tools label { background: #12151fd9; padding: 8px 10px; border-radius: 8px; }
-#tools h2, #tools p { display: none; }
+#tools .controls > h2, #tools .controls > p { display: none; }
 h1 { font-size: 22px; margin: 0 0 8px; }
 h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b93a9; margin: 20px 0 6px; }
 p { margin: 0 0 10px; }
